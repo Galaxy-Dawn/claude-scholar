@@ -27,6 +27,7 @@
 
 ## Recent News
 
+- **2026-12-07** · Introducing [**OwnPI**](https://github.com/yzz673/OwnPI) (Your Own Principal Investigator), the successor to Claude Scholar. Designed to take a scientific question from idea to manuscript, this autonomous research agent organizes work into stages, applies iterative produce-review cycles, and guides project direction while tracking progress, workflows, and plans over long-horizon research. [Paper](https://arxiv.org/abs/2612.06341)
 - **2026-09-23** · Writing patterns from `paper-miner` can be reused across writing skills and survive upgrades and uninstall.
 - **2026-07-17** · Disabled FastMCP update checks and the startup banner by default for Zotero MCP.
 - **2026-06-03**: **Kimi Code CLI branch added with strong support from Kimi** — added the `kimi` branch as the Kimi Code CLI edition of Claude Scholar and thank the Kimi team for their strong support of this project.
