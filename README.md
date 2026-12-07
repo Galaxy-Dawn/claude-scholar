@@ -27,6 +27,7 @@
 
 ## Recent News
 
+- **2026-12-07** · Introducing [**OwnPI**](https://github.com/yzz673/OwnPI) (Your Own Principal Investigator), the successor to Claude Scholar. Designed to take a scientific question from idea to manuscript, this autonomous research agent organizes work into stages, applies iterative produce-review cycles, and guides project direction while tracking progress, workflows, and plans over long-horizon research. [Paper](https://arxiv.org/abs/2612.06341)
 - **2026-09-23** · Made `paper-miner` writing patterns reusable across writing skills and preserved them through upgrades and uninstall. [#52](https://github.com/Galaxy-Dawn/claude-scholar/pull/52)
 - **2026-08-27** · Added optional Xquik support to `/promote` for paper promotion. [#47](https://github.com/Galaxy-Dawn/claude-scholar/pull/47)
 - **2026-06-03**: **Kimi Code CLI branch added with strong support from Kimi** — added the `kimi` branch as the Kimi Code CLI edition of Claude Scholar and thank the Kimi team for their strong support of this project.

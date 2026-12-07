@@ -27,6 +27,7 @@
 
 ## 最新ニュース
 
+- **2026-12-07** · Claude Scholar の後継プロジェクト [**OwnPI**](https://github.com/yzz673/OwnPI)（Your Own Principal Investigator）を公開しました。この自律型研究エージェントは、研究の着想から論文の執筆までを複数の段階に分け、各段階の目標に沿って作業とレビューを繰り返しながら研究全体の方向性を定め、長期にわたるプロジェクトの進捗、実行中のタスク、今後の計画を管理します。[論文](https://arxiv.org/abs/2612.06341)
 - **2026-09-23** · `paper-miner` が抽出した執筆パターンを複数の執筆スキルで再利用でき、アップグレードやアンインストール後も保持されます。 [#52](https://github.com/Galaxy-Dawn/claude-scholar/pull/52)
 - **2026-08-27** · `/promote` で論文の広報に Xquik を任意で利用できるようにしました。 [#47](https://github.com/Galaxy-Dawn/claude-scholar/pull/47)
 - **2026-06-03**: **Kimi Code CLI ブランチを追加し、Kimi からの力強い支援に感謝** — `kimi` ブランチを Claude Scholar の Kimi Code CLI 版として追加しました。本プロジェクトへの Kimi チームの継続的で力強い支援に感謝します。
