@@ -27,6 +27,7 @@
 
 ## 最新动态
 
+- **2026-12-07** · 我们推出了 Claude Scholar 的后续项目 [**OwnPI**](https://github.com/yzz673/OwnPI)（Your Own Principal Investigator）。从研究构想到论文成稿，OwnPI 将科研工作划分为多个阶段，围绕每个目标反复开展工作、审查结果并加以改进，同时把握整体研究方向，持续跟踪长期项目的进展、正在执行的任务和后续计划。[论文](https://arxiv.org/abs/2612.06341)
 - **2026-11-23** · 可将 Granola 会议笔记导入已绑定的 Obsidian 项目，重复导入会保留修改。可用 `doctor.py` 检查 Scholar 安装状态。 [#63](https://github.com/Galaxy-Dawn/claude-scholar/pull/63) · [#65](https://github.com/Galaxy-Dawn/claude-scholar/pull/65)
 - **2026-09-23** · 改进 Codex 原生 Agent 的发现，并在升级和卸载时保留各写作技能共享的 `paper-miner` 写作记忆。 [#51](https://github.com/Galaxy-Dawn/claude-scholar/pull/51)
 - **2026-08-27** · 新增可选的 Xquik 论文推广支持。 [#46](https://github.com/Galaxy-Dawn/claude-scholar/pull/46)

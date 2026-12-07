@@ -27,6 +27,7 @@
 
 ## 最新ニュース
 
+- **2026-12-07** · Claude Scholar の後継プロジェクト [**OwnPI**](https://github.com/yzz673/OwnPI)（Your Own Principal Investigator）を公開しました。この自律型研究エージェントは、研究の着想から論文の執筆までを複数の段階に分け、各段階の目標に沿って作業とレビューを繰り返しながら研究全体の方向性を定め、長期にわたるプロジェクトの進捗、実行中のタスク、今後の計画を管理します。[論文](https://arxiv.org/abs/2612.06341)
 - **2026-11-23** · Granola の会議メモを連携済みの Obsidian プロジェクトに取り込めます。再取り込み時も編集内容が保持されます。`doctor.py` で Scholar のインストール状態を確認できます。 [#63](https://github.com/Galaxy-Dawn/claude-scholar/pull/63) · [#65](https://github.com/Galaxy-Dawn/claude-scholar/pull/65)
 - **2026-09-23** · ネイティブエージェントの検出を改善しました。共有の `paper-miner` 執筆メモリはアップグレードやアンインストール後も保持されます。 [#51](https://github.com/Galaxy-Dawn/claude-scholar/pull/51)
 - **2026-08-27** · 論文の広報に Xquik を任意で利用できるようにしました。 [#46](https://github.com/Galaxy-Dawn/claude-scholar/pull/46)

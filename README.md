@@ -27,6 +27,7 @@
 
 ## Recent News
 
+- **2026-12-07** · Introducing [**OwnPI**](https://github.com/yzz673/OwnPI) (Your Own Principal Investigator), the successor to Claude Scholar. Designed to take a scientific question from idea to manuscript, this autonomous research agent organizes work into stages, applies iterative produce-review cycles, and guides project direction while tracking progress, workflows, and plans over long-horizon research. [Paper](https://arxiv.org/abs/2612.06341)
 - **2026-11-23** · Import Granola meeting notes into a bound Obsidian project and keep your edits on re-import. Check your Scholar installation with `doctor.py`. [#63](https://github.com/Galaxy-Dawn/claude-scholar/pull/63) · [#65](https://github.com/Galaxy-Dawn/claude-scholar/pull/65)
 - **2026-09-23** · Improved native agent discovery and preserved shared `paper-miner` writing memory through upgrades and uninstall. [#51](https://github.com/Galaxy-Dawn/claude-scholar/pull/51)
 - **2026-08-27** · Added optional Xquik support for paper promotion. [#46](https://github.com/Galaxy-Dawn/claude-scholar/pull/46)
