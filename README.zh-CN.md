@@ -29,6 +29,7 @@
 
 ## 最新动态
 
+- **2026-12-07** · 我们推出了 Claude Scholar 的后续项目 [**OwnPI**](https://github.com/yzz673/OwnPI)（Your Own Principal Investigator）。从研究构想到论文成稿，OwnPI 将科研工作划分为多个阶段，围绕每个目标反复开展工作、审查结果并加以改进，同时把握整体研究方向，持续跟踪长期项目的进展、正在执行的任务和后续计划。[论文](https://arxiv.org/abs/2612.06341)
 - **2026-11-23** · 修复用户目录路径含空格时的 Claude Code 手动安装 Hook，并保留 Hook 的原始退出码。演示用的文献画布仅在明确请求时创建或刷新。[Codex 版](https://github.com/Galaxy-Dawn/claude-scholar/tree/codex) 新增 Granola 会议笔记导入 Obsidian 和安装诊断。
 - **2026-10-19** · 修复安装路径含空格时的 Claude Code 插件 Hook，改进 Windows 文件写入路径检查，并补充可选的 Parallel Search 配置说明。
 - **2026-09-23** · `paper-miner` 提炼的写作模式可跨写作技能复用，升级和卸载时会保留。改进了 Codex 对原生 agent 的发现。

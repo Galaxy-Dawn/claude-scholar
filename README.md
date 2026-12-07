@@ -30,6 +30,7 @@
 
 ## Recent News
 
+- **2026-12-07** · Introducing [**OwnPI**](https://github.com/yzz673/OwnPI) (Your Own Principal Investigator), the successor to Claude Scholar. Designed to take a scientific question from idea to manuscript, this autonomous research agent organizes work into stages, applies iterative produce-review cycles, and guides project direction while tracking progress, workflows, and plans over long-horizon research. [Paper](https://arxiv.org/abs/2612.06341)
 - **2026-11-23** · Fixed manual Claude Code hooks for home paths with spaces and preserved hook exit codes. Presentation canvases are now opt-in. [Codex](https://github.com/Galaxy-Dawn/claude-scholar/tree/codex) adds Granola import into Obsidian and installation diagnostics.
 - **2026-10-19** · Fixed Claude Code plugin hooks for paths with spaces, improved Windows file-write checks, and documented optional Parallel Search setup.
 - **2026-09-23** · Made `paper-miner` writing patterns reusable across writing skills and preserved them through upgrades and uninstall. Improved Codex agent discovery.
