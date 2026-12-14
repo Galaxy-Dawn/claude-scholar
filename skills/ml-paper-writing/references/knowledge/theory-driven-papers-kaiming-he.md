@@ -482,7 +482,7 @@ jvp tangent          FID, 1-NFE
 
 ### ✅ Do:
 - Start from first principles explicitly
-- Give each equation/dentity a memorable name
+- Give each equation/identity a memorable name
 - Show "destructive" ablations to prove necessity
 - Report relative improvements (more impactful)
 - Use "principled" keywords consistently
