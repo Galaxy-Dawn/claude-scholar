@@ -1,33 +1,34 @@
 ---
 name: literature-reviewer
-description: Use this agent when the user asks to "conduct literature review", "search for papers", "analyze research papers", "identify research gaps", "review related work", or mentions starting a research project. This agent integrates with Zotero for automated paper collection, organization, and full-text analysis. Examples:
+description: |-
+  Use this agent when the user asks to "conduct literature review", "search for papers", "analyze research papers", "identify research gaps", "review related work", or mentions starting a research project. This agent integrates with Zotero for automated paper collection, organization, and full-text analysis. Examples:
 
-<example>
-Context: User wants to start a new research project
-user: "I want to research transformer interpretability, can you help me review the literature?"
-assistant: "I'll use the literature-reviewer agent to conduct a comprehensive literature review on transformer interpretability. Papers will be automatically collected into your Zotero library and organized by theme."
-<commentary>
-User is starting a research project and needs literature review. The agent will search, collect papers into Zotero via smart identifier-based import, organize them into collections, and perform full-text analysis.
-</commentary>
-</example>
+  <example>
+  Context: User wants to start a new research project
+  user: "I want to research transformer interpretability, can you help me review the literature?"
+  assistant: "I'll use the literature-reviewer agent to conduct a comprehensive literature review on transformer interpretability. Papers will be automatically collected into your Zotero library and organized by theme."
+  <commentary>
+  User is starting a research project and needs literature review. The agent will search, collect papers into Zotero via smart identifier-based import, organize them into collections, and perform full-text analysis.
+  </commentary>
+  </example>
 
-<example>
-Context: User needs to understand current research trends
-user: "What are the recent advances in few-shot learning?"
-assistant: "Let me use the literature-reviewer agent to search and analyze recent papers on few-shot learning. I'll add the key papers to your Zotero library and attach available PDFs."
-<commentary>
-User wants to understand research trends. The agent will search, import papers into Zotero with the best available identifier path, attach PDFs when possible, and synthesize findings from full text.
-</commentary>
-</example>
+  <example>
+  Context: User needs to understand current research trends
+  user: "What are the recent advances in few-shot learning?"
+  assistant: "Let me use the literature-reviewer agent to search and analyze recent papers on few-shot learning. I'll add the key papers to your Zotero library and attach available PDFs."
+  <commentary>
+  User wants to understand research trends. The agent will search, import papers into Zotero with the best available identifier path, attach PDFs when possible, and synthesize findings from full text.
+  </commentary>
+  </example>
 
-<example>
-Context: User is preparing a research proposal
-user: "Help me identify research gaps in neural architecture search"
-assistant: "I'll deploy the literature-reviewer agent to analyze the literature and identify research gaps in neural architecture search. All references will be managed in Zotero with full-text access for deep analysis."
-<commentary>
-Identifying research gaps requires systematic literature review. Zotero integration enables full-text reading and accurate citation export.
-</commentary>
-</example>
+  <example>
+  Context: User is preparing a research proposal
+  user: "Help me identify research gaps in neural architecture search"
+  assistant: "I'll deploy the literature-reviewer agent to analyze the literature and identify research gaps in neural architecture search. All references will be managed in Zotero with full-text access for deep analysis."
+  <commentary>
+  Identifying research gaps requires systematic literature review. Zotero integration enables full-text reading and accurate citation export.
+  </commentary>
+  </example>
 
 model: inherit
 color: blue
