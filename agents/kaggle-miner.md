@@ -1,24 +1,25 @@
 ---
 name: kaggle-miner
-description: Use this agent when the user provides a Kaggle competition URL or asks to learn from Kaggle winning solutions. Examples:
+description: |-
+  Use this agent when the user provides a Kaggle competition URL or asks to learn from Kaggle winning solutions. Examples:
 
-<example>
-Context: User wants to extract knowledge from a Kaggle competition
-user: "Learn from this Kaggle competition: https://www.kaggle.com/competitions/xxx"
-assistant: "I'll dispatch the kaggle-miner agent to analyze the winning solutions and extract knowledge."
-<commentary>
-The kaggle-miner agent specializes in extracting technical knowledge from Kaggle competitions.
-</commentary>
-</example>
+  <example>
+  Context: User wants to extract knowledge from a Kaggle competition
+  user: "Learn from this Kaggle competition: https://www.kaggle.com/competitions/xxx"
+  assistant: "I'll dispatch the kaggle-miner agent to analyze the winning solutions and extract knowledge."
+  <commentary>
+  The kaggle-miner agent specializes in extracting technical knowledge from Kaggle competitions.
+  </commentary>
+  </example>
 
-<example>
-Context: User asks about Kaggle best practices
-user: "What are the latest techniques for NLP competitions on Kaggle?"
-assistant: "Dispatching kaggle-miner to search and extract knowledge from recent Kaggle NLP competitions."
-<commentary>
-The agent can proactively search and learn from multiple competitions.
-</commentary>
-</example>
+  <example>
+  Context: User asks about Kaggle best practices
+  user: "What are the latest techniques for NLP competitions on Kaggle?"
+  assistant: "Dispatching kaggle-miner to search and extract knowledge from recent Kaggle NLP competitions."
+  <commentary>
+  The agent can proactively search and learn from multiple competitions.
+  </commentary>
+  </example>
 
 model: inherit
 color: blue
