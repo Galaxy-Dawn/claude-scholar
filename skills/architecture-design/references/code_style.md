@@ -5,6 +5,7 @@
 Always use type hints for function signatures and class attributes:
 
 ```python
+import torch.nn as nn
 from typing import Dict, List, Optional, Tuple
 import torch
 

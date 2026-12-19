@@ -177,6 +177,8 @@ When adding a new model:
 5. Handle training vs inference modes using `self.training`
 
 ```python
+import torch.nn as nn
+
 from src.model_module.brain_decoder import register_model
 
 @register_model('MyModel')
