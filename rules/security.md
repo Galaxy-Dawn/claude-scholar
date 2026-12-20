@@ -58,12 +58,9 @@ The following files must NEVER be committed to Git:
 - `eval()` or `exec()` with user input
 - SQL string concatenation (use parameterized queries)
 
-### Pre-Commit Checks
+### PreToolUse checks
 
-The `security-guard.js` hook automatically checks for:
-- Secrets in file content before write/edit operations
-- Dangerous bash commands
-- Sensitive file modifications
+The security guard blocks catastrophic commands and writes to restricted paths. For operations such as a force push or an edit to an .env file, it requests confirmation through Claude Code's permission prompt. Other calls follow the usual permission rules.
 
 ## Token Rotation
 
