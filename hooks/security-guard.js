@@ -83,7 +83,7 @@ if (toolName === 'Bash') {
   // Tier 2: Confirm — dangerous but sometimes legitimate
   if (decision === 'allow') {
     const confirmPatterns = [
-      { pattern: /git\s+push\s+.*(-f|--force)/, label: 'git push --force (overwrites remote history)' },
+      { pattern: /\bgit\s+push\b[^\n;&|]*\s['"]?(?:-[a-zA-Z]*f[a-zA-Z]*|--force(?:-with-lease|-if-includes)?)(?=[\s'"=;&|)]|$)/, label: 'git push --force (overwrites remote history)' },
       { pattern: /git\s+reset\s+--hard/, label: 'git reset --hard (discards all uncommitted changes)' },
       { pattern: /git\s+clean\s+-[a-z]*f/, label: 'git clean -f (permanently deletes untracked files)' },
       { pattern: /git\s+(checkout|restore)\s+\./, label: 'git checkout/restore . (discards all working tree changes)' },
@@ -184,7 +184,11 @@ if (decision === 'deny') {
   const result = { continue: true };
 
   if (confirmLabel) {
-    result.systemMessage = `⚠️ CONFIRM REQUIRED: ${confirmLabel}\n\nYou MUST ask the user for explicit confirmation before executing this operation. Do NOT proceed without user approval.`;
+    result.hookSpecificOutput = {
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'ask',
+      permissionDecisionReason: 'Confirm required: ' + confirmLabel
+    };
   }
 
   console.log(JSON.stringify(result));
