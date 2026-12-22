@@ -38,14 +38,15 @@ Claude will return:
 
 ### Step 4: Convert to Agent File
 
-Create `agents/[identifier].md`:
+Create `agents/[identifier].md`. Set `name` to the identifier and replace the sample description with the decoded `whenToUse` text. Indent every nonempty line by two spaces under `description: |-`.
 
 ```markdown
 ---
-name: [identifier from JSON]
-description: [whenToUse from JSON]
+name: agent-name
+description: |-
+  Use this agent when... Examples: <example>...</example>
 model: inherit
-color: [choose: blue/cyan/green/yellow/magenta/red]
+color: blue
 tools: ["Read", "Write", "Grep"]  # Optional: restrict tools
 ---
 
@@ -75,26 +76,27 @@ File: `agents/code-quality-reviewer.md`
 ```markdown
 ---
 name: code-quality-reviewer
-description: Use this agent when the user has written code and needs quality review, or explicitly asks to review code changes. Examples:
+description: |-
+  Use this agent when the user has written code and needs quality review, or explicitly asks to review code changes. Examples:
 
-<example>
-Context: User just implemented a new feature
-user: "I've added the authentication feature"
-assistant: "Great! Let me review the code quality."
-<commentary>
-Code was written, trigger code-quality-reviewer agent for review.
-</commentary>
-assistant: "I'll use the code-quality-reviewer agent to analyze the changes."
-</example>
+  <example>
+  Context: User just implemented a new feature
+  user: "I've added the authentication feature"
+  assistant: "Great! Let me review the code quality."
+  <commentary>
+  Code was written, trigger code-quality-reviewer agent for review.
+  </commentary>
+  assistant: "I'll use the code-quality-reviewer agent to analyze the changes."
+  </example>
 
-<example>
-Context: User explicitly requests review
-user: "Can you review my code for issues?"
-assistant: "I'll use the code-quality-reviewer agent to perform a thorough review."
-<commentary>
-Explicit review request triggers the agent.
-</commentary>
-</example>
+  <example>
+  Context: User explicitly requests review
+  user: "Can you review my code for issues?"
+  assistant: "I'll use the code-quality-reviewer agent to perform a thorough review."
+  <commentary>
+  Explicit review request triggers the agent.
+  </commentary>
+  </example>
 
 model: inherit
 color: blue
@@ -198,7 +200,7 @@ Always validate generated agents:
 
 ```bash
 # Validate structure
-./scripts/validate-agent.sh agents/your-agent.md
+bash scripts/validate-agent.sh agents/your-agent.md
 
 # Check triggering works
 # Test with scenarios from examples

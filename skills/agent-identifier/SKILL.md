@@ -43,20 +43,21 @@ Do not use this skill for:
 ```markdown
 ---
 name: agent-identifier
-description: Use this agent when [triggering conditions]. Examples:
+description: |-
+  Use this agent when [triggering conditions]. Examples:
 
-<example>
-Context: [Situation description]
-user: "[User request]"
-assistant: "[How assistant should respond and use this agent]"
-<commentary>
-[Why this agent should be triggered]
-</commentary>
-</example>
+  <example>
+  Context: [Situation description]
+  user: "[User request]"
+  assistant: "[How assistant should respond and use this agent]"
+  <commentary>
+  [Why this agent should be triggered]
+  </commentary>
+  </example>
 
-<example>
-[Additional example...]
-</example>
+  <example>
+  [Additional example...]
+  </example>
 
 model: inherit
 color: blue
@@ -108,7 +109,8 @@ Defines when Claude should trigger this agent. **This is the most critical field
 3. Context, user request, and assistant response in each example
 4. `<commentary>` explaining why agent triggers
 
-**Format:**
+Use `description: |-` and indent every nonempty line of the following text by two spaces. Keep `model` and the other fields at the top level.
+
 ```
 Use this agent when [conditions]. Examples:
 
@@ -351,7 +353,8 @@ Ensure system prompt is complete:
 ```markdown
 ---
 name: simple-agent
-description: Use this agent when... Examples: <example>...</example>
+description: |-
+  Use this agent when... Examples: <example>...</example>
 model: inherit
 color: blue
 ---
