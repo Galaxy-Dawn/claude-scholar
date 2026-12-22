@@ -1,6 +1,6 @@
 ---
 name: analyze-results
-description: Run the full post-experiment workflow in one command: strict statistical analysis, real scientific figures, and a decision-oriented results report. Uses results-analysis + results-report as a two-stage workflow.
+description: "Run the full post-experiment workflow in one command: strict statistical analysis, real scientific figures, and a decision-oriented results report. Uses results-analysis + results-report as a two-stage workflow."
 args:
   - name: data_path
     description: Path to experimental results (CSV, JSON, logs, or directory)
