@@ -19,32 +19,33 @@
 
   <p><em>Branch note</em>: the <code>main</code> branch is the Claude Code workflow. If you use Codex CLI, please see the <a href="https://github.com/Galaxy-Dawn/claude-scholar/tree/codex"><code>codex</code> branch</a>. If you use Kimi Code CLI, please see the <a href="https://github.com/Galaxy-Dawn/claude-scholar/tree/kimi"><code>kimi</code> branch</a>. If you use OpenCode, please see the <a href="https://github.com/Galaxy-Dawn/claude-scholar/tree/opencode"><code>opencode</code> branch</a>.</p>
 
+## OwnPI
 
-## Sponsors
+<p align="center">
+  <a href="https://github.com/yzz673/OwnPI"><img src="assets/ownpi-lockup.png" alt="OwnPI project on GitHub" width="460"></a>
+</p>
 
-| Sponsor | Description |
-| :---: | --- |
-| <a href="https://ofox.ai/?utm_source=github&utm_medium=sponsorship&utm_content=claude-scholar"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/ofox-logo-withai-dark.svg"><img src="assets/ofox-logo-withai.svg" alt="OfoxAI" width="180"></picture></a> | [OfoxAI: Model APIs for research, code and writing](https://ofox.ai/?utm_source=github&utm_medium=sponsorship&utm_content=claude-scholar): Access Claude, GPT, Gemini and DeepSeek text models with one API key for literature reading, experiment code and academic writing. Image, video and speech models are also available for research presentations and communication. |
-| <a href="https://go.apimart.ai/gh-claude-scholar"><img src="assets/APIMart.png" alt="APIMart" width="180"></a> | Thanks to APIMart for sponsoring this project! APIMart is a low-cost API platform for AI image & video generation — GPT-Image-2 from $0.006/image, 160+ images per dollar. One async API covers both image and video: submit a task, get an ID, fetch results via polling or callback. Batch tens of thousands of images without timeouts, switch models without changing code. Pay-as-you-go with no monthly fee — [sign up here](https://go.apimart.ai/gh-claude-scholar) to get started. |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/kimi-open-source-friends-dark.svg"><img alt="Kimi Open Source Friends" src="assets/kimi-open-source-friends-light.svg" width="180"></picture> | Thanks to the Kimi team for their strong support of this project! Official links: [Kimi Code](https://www.kimi.ai/code?aff=claude-scholar) · [Platform CN](https://platform.kimi.com?aff=claude-scholar) · [Platform Global](https://platform.kimi.ai?aff=claude-scholar). |
+OwnPI (Your Own Principal Investigator) is a research agent built on Claude Scholar’s skills. Given a research question and available resources, it can review the literature, design and run experiments, analyze results, and draft a paper. If the evidence is inconclusive, OwnPI can revise the experiment and test the hypothesis again.
+
+[GitHub](https://github.com/yzz673/OwnPI) · [Quick start](https://github.com/yzz673/OwnPI#quick-start) · [Paper](https://arxiv.org/abs/2612.06341)
 
 ## Recent News
 
-- **2026-12-07** · Introducing [**OwnPI**](https://github.com/yzz673/OwnPI) (Your Own Principal Investigator), the successor to Claude Scholar. Designed to take a scientific question from idea to manuscript, this autonomous research agent organizes work into stages, applies iterative produce-review cycles, and guides project direction while tracking progress, workflows, and plans over long-horizon research. [Paper](https://arxiv.org/abs/2612.06341)
-- **2026-11-23** · Fixed manual Claude Code hooks for home paths with spaces and preserved hook exit codes. Presentation canvases are now opt-in. [Codex](https://github.com/Galaxy-Dawn/claude-scholar/tree/codex) adds Granola import into Obsidian and installation diagnostics.
-- **2026-10-19** · Fixed Claude Code plugin hooks for paths with spaces, improved Windows file-write checks, and documented optional Parallel Search setup.
-- **2026-09-23** · Made `paper-miner` writing patterns reusable across writing skills and preserved them through upgrades and uninstall. Improved Codex agent discovery.
+- **2026-12-07** · We released [OwnPI](#ownpi), the successor to Claude Scholar.
+- **2026-11-23** · Fixed path quoting and exit codes for manually installed Claude Code hooks. Presentation canvases are now opt-in. [Codex](https://github.com/Galaxy-Dawn/claude-scholar/tree/codex) added Granola imports to Obsidian and install diagnostics.
+- **2026-10-19** · Fixed Claude Code plugin hooks for paths with spaces, improved Windows write checks, and documented optional Parallel Search setup.
+- **2026-09-23** · Shared `paper-miner` writing patterns now survive upgrades and uninstalls. Codex detects native agents more reliably.
+
+<details>
+<summary>View older changelog</summary>
+
 - **2026-08-27** · Added optional Xquik support for paper promotion in Claude Code, Codex, and OpenCode.
-- **2026-06-03**: **Kimi Code CLI branch added with strong support from Kimi** — added the `kimi` branch as the Kimi Code CLI edition of Claude Scholar and thank the Kimi team for their strong support of this project.
+- **2026-06-03** · Added the `kimi` branch for Kimi Code CLI.
 - **2026-05-14**: **`expression-skill` made the communication core, `planning-with-files` restored as the default persistence layer, and the Nature writing stack expanded** — made [`expression-skill`](./skills/expression-skill/README.md) the explicit conclusion-first discipline for reporting, planning, file operations, and multi-step technical work; reintroduced [`planning-with-files`](./skills/planning-with-files/SKILL.md) as the default on-disk planning and progress-tracking workflow for complex tasks; introduced [`nature-writing`](./skills/nature-writing/README.md) for section drafting and argument construction; refreshed [`nature-polishing`](./skills/nature-polishing/README.md) to the latest upstream article-pattern release; and kept [`nature-response`](./skills/nature-response/README.md) plus [`nature-data`](./skills/nature-data/README.md) in the journal-writing stack.
 - **2026-05-13**: **Evidence-gated research workflow and `Sources/Papers` routing tightened** — added a shared `research-contract.md` for Evidence Records, claim strength, and Claim Promotion Gates; connected research ideation, Zotero ingestion, literature synthesis, results reporting, writing, and rebuttal workflows to that contract; and clarified that project paper notes live under `Sources/Papers` before promoted claims move into `Knowledge` or `Writing`.
 - **2026-04-24**: **Project-scoped Obsidian KB workflow consolidated** — rebuilt Obsidian project knowledge management into a vault-first workflow, consolidated the older overlapping memory skills into four focused skills, kept repo-local project binding metadata as a runtime layer, and made project navigation human-first instead of a machine registry dump.
 - **2026-04-22**: **Lean core, pruned default agents, safer install lifecycle, and cleaner paper discovery** — replaced large always-on `CLAUDE.md` / `AGENTS.md` files with compact core instructions, pruned the default agent set to the retained core agents, added safe install-state based uninstall support, generalized `daily-paper-generator` to broader topics with arXiv / bioRxiv support and a fixed Top 10 -> Top 3 -> Top 1 selection flow.
 - **2026-04-15**: **pubfig and pubtab introduced** — introduced [`pubfig`](https://github.com/Galaxy-Dawn/pubfig), a Python package for publication-grade scientific figures, and [`pubtab`](https://github.com/Galaxy-Dawn/pubtab), a Python package for publication-ready tables and Excel↔LaTeX workflows. Together they provide a cleaner production stack for paper figures, benchmark tables, export control, and final artifact QA.
-
-<details>
-<summary>View older changelog</summary>
-
 - **2026-04-15**: **[`publication-chart-skill`](./skills/publication-chart-skill/SKILL.md) integrated into Claude Scholar** — wrapped [`pubfig`](https://github.com/Galaxy-Dawn/pubfig) + [`pubtab`](https://github.com/Galaxy-Dawn/pubtab) into [`publication-chart-skill`](./skills/publication-chart-skill/SKILL.md), added the skill to the repository, and connected it to Claude Scholar's analysis and writing boundaries so publication-grade figure/table work now has an explicit handoff route instead of being mixed into general analysis or prose skills.
 - **2026-03-31**: **Zotero smart-import workflow docs aligned** — updated Claude Scholar's research-facing docs around the latest `zotero-mcp` public surface: `zotero_add_items_by_identifier` is now the default paper-import path, `zotero_reconcile_collection_duplicates` is the standard post-import cleanup step, source-aware PDF cascade behavior is documented more accurately, and public vs internal diagnostics are now clearly separated.
 - **2026-03-31**: **README onboarding refreshed** — clarified that Claude Scholar is especially well-suited to computer science and AI researchers, added practical getting-started scenarios after installation, improved prerequisite and branch guidance, and made the “existing local md files must be manually merged” expectation much more explicit.

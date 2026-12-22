@@ -18,31 +18,33 @@
 
   <p><em>ブランチについて</em>: <code>main</code>ブランチはClaude Codeワークフロー用です。Codex CLIをご利用の場合は<a href="https://github.com/Galaxy-Dawn/claude-scholar/tree/codex"><code>codex</code>ブランチ</a>を、Kimi Code CLIをご利用の場合は<a href="https://github.com/Galaxy-Dawn/claude-scholar/tree/kimi"><code>kimi</code>ブランチ</a>を、OpenCodeをご利用の場合は<a href="https://github.com/Galaxy-Dawn/claude-scholar/tree/opencode"><code>opencode</code>ブランチ</a>をご参照ください。</p>
 
-## Sponsors
+## OwnPI
 
-| スポンサー | 紹介 |
-| :---: | --- |
-| <a href="https://ofox.ai/ja?utm_source=github&utm_medium=sponsorship&utm_content=claude-scholar"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/ofox-logo-withai-dark.svg"><img src="assets/ofox-logo-withai.svg" alt="OfoxAI" width="180"></picture></a> | [OfoxAI：文献読解・実験コード・論文執筆のためのモデル API](https://ofox.ai/ja?utm_source=github&utm_medium=sponsorship&utm_content=claude-scholar): 1つの API キーで Claude、GPT、Gemini、DeepSeek などのテキストモデルを利用し、文献読解、実験コードの作成、論文の推敲に活用できます。研究発表用の素材には、画像・動画・音声モデルも用途に応じて選べます。 |
-| <a href="https://go.apimart.ai/gh-claude-scholar"><img src="assets/APIMart.png" alt="APIMart" width="180"></a> | 本プロジェクトをご支援いただいた APIMart に感謝します！APIMart は AI 画像・動画生成に特化した低価格 API プラットフォームです。GPT-Image-2 は 1 枚 $0.006 から、1 ドルで 160 枚以上生成できます。画像と動画を 1 つの非同期 API で扱え、タスクを送信して ID を取得し、ポーリングまたはコールバックで結果を取得できます。数万枚規模のバッチもタイムアウトせず、コードを変更せずにモデルを切り替えられます。月額料金なしの従量課金制です。[こちらから登録](https://go.apimart.ai/gh-claude-scholar)してご利用ください。 |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/kimi-open-source-friends-dark.svg"><img alt="Kimi Open Source Friends" src="assets/kimi-open-source-friends-light.svg" width="180"></picture> | 本プロジェクトへの Kimi チームの力強いご支援に感謝します。公式リンク：[Kimi Code](https://www.kimi.ai/code?aff=claude-scholar) · [中国向けプラットフォーム](https://platform.kimi.com?aff=claude-scholar) · [グローバルプラットフォーム](https://platform.kimi.ai?aff=claude-scholar)。 |
+<p align="center">
+  <a href="https://github.com/yzz673/OwnPI"><img src="assets/ownpi-lockup.png" alt="OwnPI の GitHub リポジトリ" width="460"></a>
+</p>
+
+OwnPI（Your Own Principal Investigator）は、Claude Scholar の研究スキルを活用する研究エージェントです。研究課題と利用できるリソースを伝えると、文献調査から実験の設計・実行、結果の分析、論文の執筆までを支援します。結果から結論を出せない場合は、実験計画を見直して仮説を再検証できます。
+
+[GitHub リポジトリ](https://github.com/yzz673/OwnPI) · [クイックスタート](https://github.com/yzz673/OwnPI#quick-start) · [論文](https://arxiv.org/abs/2612.06341)
 
 ## 最新ニュース
 
-- **2026-12-07** · Claude Scholar の後継プロジェクト [**OwnPI**](https://github.com/yzz673/OwnPI)（Your Own Principal Investigator）を公開しました。この自律型研究エージェントは、研究の着想から論文の執筆までを複数の段階に分け、各段階の目標に沿って作業とレビューを繰り返しながら研究全体の方向性を定め、長期にわたるプロジェクトの進捗、実行中のタスク、今後の計画を管理します。[論文](https://arxiv.org/abs/2612.06341)
-- **2026-11-23** · Claude Code を手動インストールした場合に、ホームディレクトリのパスに空白があってもフックが動作し、終了コードが保持されるようにしました。発表用の文献キャンバスは、明示的な依頼がある場合のみ作成・更新されます。[Codex 版](https://github.com/Galaxy-Dawn/claude-scholar/tree/codex)に Granola の会議メモを Obsidian に取り込む機能とインストール診断を追加しました。
-- **2026-10-19** · インストール先のパスに空白がある場合の Claude Code プラグインのフックを修正し、Windows の書き込み先チェックを改善しました。オプションの Parallel Search の設定手順も追加しました。
-- **2026-09-23** · `paper-miner` が抽出した執筆パターンを複数の執筆スキルで再利用でき、アップグレードやアンインストール後も保持されるようにしました。Codex のネイティブエージェント検出も改善しました。
+- **2026-12-07** · Claude Scholar の後継プロジェクト [OwnPI](#ownpi) を公開しました。
+- **2026-11-23** · Claude Code の手動インストール時に、フックが空白を含むパスと終了コードを正しく扱えるようになりました。発表用キャンバスの作成は任意になりました。[Codex 版](https://github.com/Galaxy-Dawn/claude-scholar/tree/codex)に Granola から Obsidian への取り込みとインストール診断を追加しました。
+- **2026-10-19** · プラグインのフックで空白を含むパスの処理を修正し、Windows の書き込み先チェックを改善しました。Parallel Search の設定手順も追加しました。
+- **2026-09-23** · `paper-miner` の執筆パターンをスキル間で共有でき、更新・アンインストール後も保持されます。Codex のエージェント検出も改善しました。
+
+<details>
+<summary>過去の更新履歴を表示</summary>
+
 - **2026-08-27** · Claude Code、Codex、OpenCode で、論文の広報に Xquik を任意で利用できるようにしました。
-- **2026-06-03**: **Kimi Code CLI ブランチを追加し、Kimi からの力強い支援に感謝** — `kimi` ブランチを Claude Scholar の Kimi Code CLI 版として追加しました。本プロジェクトへの Kimi チームの継続的で力強い支援に感謝します。
+- **2026-06-03** · Kimi Code CLI 向けに `kimi` ブランチを追加しました。
 - **2026-05-14**: **`expression-skill` を中核のコミュニケーション層に据え、`planning-with-files` を既定の永続 planning 層として戻し、Nature 執筆スタックも拡張** — [`expression-skill`](./skills/expression-skill/README.md) を、報告・計画・ファイル操作・多段の技術作業における結論先行の表現規律として明示しました。さらに [`planning-with-files`](./skills/planning-with-files/SKILL.md) を、複雑な作業で `task_plan.md` / `notes.md` を使う既定の on-disk planning / progress-tracking workflow として再導入しました。あわせて、章構成の起草と論証構築向けに [`nature-writing`](./skills/nature-writing/README.md) を導入し、[`nature-polishing`](./skills/nature-polishing/README.md) を上流の最新 article-pattern 版へ更新し、[`nature-response`](./skills/nature-response/README.md) と [`nature-data`](./skills/nature-data/README.md) も journal-writing スタックに維持しています。
 - **2026-05-13**: **根拠ゲート付き研究ワークフローと `Sources/Papers` ルーティングを整理** — Evidence Records、claim strength、Claim Promotion Gate を共有する `research-contract.md` を追加しました。研究アイデア出し、Zotero 取り込み、文献統合、結果レポート、論文執筆、rebuttal ワークフローを同じ根拠契約に接続し、プロジェクトの論文ソースノートはまず `Sources/Papers` に置き、根拠ゲートを通った主張だけを `Knowledge` や `Writing` へ進める方針を明確にしました。
 - **2026-04-24**: **プロジェクト単位の Obsidian KB ワークフローを統合** — Obsidian のプロジェクト知識管理を vault 中心のワークフローとして再構成し、重複していた記憶系スキルを 4 つの中核スキルに統合しました。リポジトリ内のプロジェクト紐付けメタデータは実行時レイヤーとして残し、プロジェクトナビゲーションは機械向けの登録表ではなく、人間が読みやすい形にしました。
 - **2026-04-22**: **軽量なコア指示、既定 agent の整理、安全なインストール管理、汎用的な論文発見フロー** — 常時読み込まれる大きな `CLAUDE.md` / `AGENTS.md` をコンパクトなコア指示に置き換え、既定 agent 集合を主経路に必要なものへ整理し、インストール状態に基づく安全なアンインストールを追加しました。`daily-paper-generator` は汎用トピック向けの arXiv / bioRxiv 検索と Top 10 -> Top 3 -> Top 1 の固定選定フローへ拡張し。
 - **2026-04-15**: **pubfig と pubtab という 2 つの Python パッケージを導入** — [`pubfig`](https://github.com/Galaxy-Dawn/pubfig) を論文品質の科学図向け、[`pubtab`](https://github.com/Galaxy-Dawn/pubtab) を発表可能な表と Excel↔LaTeX 変換向けの Python パッケージとして打ち出し、論文図、ベンチマーク表、書き出し制御、最終 QA までの生産経路をより明確にしました。
-
-<details>
-<summary>過去の更新履歴を表示</summary>
-
 - **2026-04-15**: **[`publication-chart-skill`](./skills/publication-chart-skill/SKILL.md) を Claude Scholar に統合** — [`pubfig`](https://github.com/Galaxy-Dawn/pubfig) + [`pubtab`](https://github.com/Galaxy-Dawn/pubtab) を [`publication-chart-skill`](./skills/publication-chart-skill/SKILL.md) としてまとめてリポジトリに追加し、Claude Scholar の分析/執筆スタックの境界に接続しました。これにより、論文品質の図表作業を汎用分析や文章作成スキルに混ぜず、明示的な引き渡し経路で扱えるようになりました。
 - **2026-03-31**: **Zotero smart-importワークフロー文書を整合** — 最新の`zotero-mcp`公開インターフェースに合わせて、Claude Scholarの研究向けドキュメントを更新しました。`zotero_add_items_by_identifier`を標準の論文インポート経路として明示し、`zotero_reconcile_collection_duplicates`を標準的なインポート後クリーンアップ手順に位置づけ、source-awareなPDF cascadeの挙動もより正確に説明し直しました。公開機能と内部診断機能の境界も整理しています。
 - **2026-03-31**: **READMEの導入案内を刷新** — Claude Scholarが特にコンピュータサイエンスおよびAI研究者に適していることを明確にし、インストール後すぐ使える実践的な導入シナリオを追加しました。前提条件やブランチ案内も整理し、「既存のローカルmdファイルは手動で統合する必要がある」点をより明確にしました。

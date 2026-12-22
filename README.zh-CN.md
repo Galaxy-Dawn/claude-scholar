@@ -19,31 +19,33 @@
 
   <p><em>分支说明</em>：<code>main</code> 分支对应 Claude Code 工作流。如果你使用 Codex CLI，请查看 <a href="https://github.com/Galaxy-Dawn/claude-scholar/tree/codex"><code>codex</code> 分支</a>；如果你使用 Kimi Code CLI，请查看 <a href="https://github.com/Galaxy-Dawn/claude-scholar/tree/kimi"><code>kimi</code> 分支</a>；如果你使用 OpenCode，请查看 <a href="https://github.com/Galaxy-Dawn/claude-scholar/tree/opencode"><code>opencode</code> 分支</a>。</p>
 
-## Sponsors
+## OwnPI
 
-| 赞助商 | 介绍 |
-| :---: | --- |
-| <a href="https://ofox.ai/zh?utm_source=github&utm_medium=sponsorship&utm_content=claude-scholar"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/ofox-logo-withai-dark.svg"><img src="assets/ofox-logo-withai.svg" alt="OfoxAI" width="180"></picture></a> | [OfoxAI：为科研阅读、代码与写作选择合适的模型](https://ofox.ai/zh?utm_source=github&utm_medium=sponsorship&utm_content=claude-scholar)：一个 API Key 接入 Claude、GPT、Gemini、DeepSeek 等文本模型，为文献阅读、实验代码和论文表达提供模型资源；还可按需调用图像、视频与语音模型，制作研究展示素材。 |
-| <a href="https://go.apimart.ai/gh-claude-scholar"><img src="assets/APIMart.png" alt="APIMart" width="180"></a> | 感谢 APIMart 赞助了本项目！APIMart 是专注 AI 图片/视频生成的低价 API 平台，GPT-Image-2 低至 $0.006/张，1 美元可出图 160+ 张。图片、视频一套异步 API 通吃，提交任务拿 ID、回调取结果，跑批万张不超时、换模型不改代码。按量付费、无月费，通过此[注册链接](https://go.apimart.ai/gh-claude-scholar)注册即可开用。 |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/kimi-open-source-friends-dark.svg"><img alt="Kimi Open Source Friends" src="assets/kimi-open-source-friends-light.svg" width="180"></picture> | 感谢 Kimi 团队对本项目的大力支持！官方链接：[Kimi Code](https://www.kimi.com/code?aff=claude-scholar) · [中国大陆平台](https://platform.kimi.com?aff=claude-scholar) · [全球平台](https://platform.kimi.ai?aff=claude-scholar)。 |
+<p align="center">
+  <a href="https://github.com/yzz673/OwnPI"><img src="assets/ownpi-lockup.png" alt="OwnPI 项目仓库" width="460"></a>
+</p>
+
+OwnPI（Your Own Principal Investigator）是一个研究智能体，内置了 Claude Scholar 的科研技能。你提供研究问题和可用资源，OwnPI 可以查阅文献、设计并运行实验、分析结果、起草论文。如果现有证据不足以支持结论，它可以调整实验设计，重新验证假设。
+
+[GitHub 仓库](https://github.com/yzz673/OwnPI) · [快速开始](https://github.com/yzz673/OwnPI#quick-start) · [论文](https://arxiv.org/abs/2612.06341)
 
 ## 最新动态
 
-- **2026-12-07** · 我们推出了 Claude Scholar 的后续项目 [**OwnPI**](https://github.com/yzz673/OwnPI)（Your Own Principal Investigator）。从研究构想到论文成稿，OwnPI 将科研工作划分为多个阶段，围绕每个目标反复开展工作、审查结果并加以改进，同时把握整体研究方向，持续跟踪长期项目的进展、正在执行的任务和后续计划。[论文](https://arxiv.org/abs/2612.06341)
-- **2026-11-23** · 修复用户目录路径含空格时的 Claude Code 手动安装 Hook，并保留 Hook 的原始退出码。演示用的文献画布仅在明确请求时创建或刷新。[Codex 版](https://github.com/Galaxy-Dawn/claude-scholar/tree/codex) 新增 Granola 会议笔记导入 Obsidian 和安装诊断。
-- **2026-10-19** · 修复安装路径含空格时的 Claude Code 插件 Hook，改进 Windows 文件写入路径检查，并补充可选的 Parallel Search 配置说明。
-- **2026-09-23** · `paper-miner` 提炼的写作模式可跨写作技能复用，升级和卸载时会保留。改进了 Codex 对原生 agent 的发现。
+- **2026-12-07** · 我们发布了 Claude Scholar 的后续项目 [OwnPI](#ownpi)。
+- **2026-11-23** · 修复手动安装的 Claude Code Hook 对含空格路径和退出码的处理。演示画布改为按需生成。[Codex 版](https://github.com/Galaxy-Dawn/claude-scholar/tree/codex) 支持将 Granola 笔记导入 Obsidian，并新增安装诊断。
+- **2026-10-19** · 修复 Claude Code 插件在含空格路径下的 Hook，改进 Windows 写入检查，补充可选的 Parallel Search 配置说明。
+- **2026-09-23** · 写作技能可共享 `paper-miner` 提炼的写作模式，升级或卸载后仍会保留。改进了 Codex 原生 Agent 检测。
+
+<details>
+<summary>查看历史更新日志</summary>
+
 - **2026-08-27** · Claude Code、Codex 和 OpenCode 新增可选的 Xquik 论文推广支持。
-- **2026-06-03**: **新增 Kimi Code CLI 分支，并感谢 Kimi 对本项目的大力支持** — 已将 `kimi` 分支作为 Claude Scholar 的 Kimi Code CLI 版本纳入支持平台；感谢 Kimi 团队对本项目的持续支持与帮助。
+- **2026-06-03** · 新增 `kimi` 分支，支持 Kimi Code CLI。
 - **2026-05-14**: **将 `expression-skill` 提升为核心表达层，把 `planning-with-files` 恢复为默认持久规划层，并继续扩展 Nature 写作栈** — 把 [`expression-skill`](./skills/expression-skill/README.md) 明确为汇报、规划、文件操作和多步骤技术任务的结论先行表达纪律；将 [`planning-with-files`](./skills/planning-with-files/SKILL.md) 重新接回默认的落盘规划与进度跟踪工作流，用 `task_plan.md` / `notes.md` 管理复杂任务；引入用于章节起草与论证构建的 [`nature-writing`](./skills/nature-writing/README.md)；将 [`nature-polishing`](./skills/nature-polishing/README.md) 刷新到上游最新 article-pattern 版本；并继续保留 [`nature-response`](./skills/nature-response/README.md) 与 [`nature-data`](./skills/nature-data/README.md) 作为 journal-writing 栈的一部分。
 - **2026-05-13**: **证据门槛研究工作流与 `Sources/Papers` 路由完成收紧** — 新增共享的 `research-contract.md`，统一 Evidence Records、claim strength 和 Claim Promotion Gate；将研究构思、Zotero 导入、文献综合、结果报告、论文写作与 rebuttal 工作流接入同一证据契约；并明确项目论文源笔记先放在 `Sources/Papers`，通过证据门槛后再进入 `Knowledge` 或 `Writing`。
 - **2026-04-24**: **项目级 Obsidian KB 工作流完成合并** — 将 Obsidian 项目知识管理重构为以 vault 为中心的工作流，把旧的重叠记忆技能合并为四个核心技能，保留仓库本地的项目绑定元数据作为运行时层，并把项目导航改成人类优先，而不是机器注册表清单。
 - **2026-04-22**: **精简核心指令、裁剪默认 agents、安全安装生命周期与通用论文发现流程** — 将大型常驻 `CLAUDE.md` / `AGENTS.md` 改为紧凑核心指令，裁剪默认 agent 集合并保留主链路所需的核心 agents，新增基于安装状态的安全卸载支持，将 `daily-paper-generator` 扩展为面向通用主题的 arXiv / bioRxiv 检索与 Top 10 -> Top 3 -> Top 1 固定筛选流程。
 - **2026-04-15**: **提出 pubfig 与 pubtab 两个 Python package** — 推出了 [`pubfig`](https://github.com/Galaxy-Dawn/pubfig)（用于论文级 scientific figures）和 [`pubtab`](https://github.com/Galaxy-Dawn/pubtab)（用于 publication-ready tables 与 Excel↔LaTeX workflows）两个独立 Python package，为研究者提供更清晰的论文图、benchmark 表、导出控制与最终 QA 生产路径。
-
-<details>
-<summary>查看历史更新日志</summary>
-
 - **2026-04-15**: **将 [`publication-chart-skill`](./skills/publication-chart-skill/SKILL.md) 融入 Claude Scholar** — 把 [`pubfig`](https://github.com/Galaxy-Dawn/pubfig) + [`pubtab`](https://github.com/Galaxy-Dawn/pubtab) 封装成 [`publication-chart-skill`](./skills/publication-chart-skill/SKILL.md)，加入仓库，并接到 Claude Scholar 的分析/写作边界里，让论文级图表工作有了明确的交接路径，而不是继续混在通用分析或文本写作技能里。
 - **2026-03-31**: **Zotero smart-import 工作流文档完成对齐** — 围绕最新 `zotero-mcp` 的公开能力，系统更新了 Claude Scholar 的研究工作流文档：将 `zotero_add_items_by_identifier` 明确为默认论文导入入口，把 `zotero_reconcile_collection_duplicates` 设为标准导入后清理步骤，更准确地说明了来源感知 PDF cascade，同时把公开工具与内部诊断能力的边界重新讲清楚了。
 - **2026-03-31**: **README 上手路径完成刷新** — 明确了 Claude Scholar 尤其适合计算机科学与 AI 研究者，在安装说明后补充了更贴近真实使用的上手场景，进一步收紧了前置条件和分支说明，并把“如果用户本地已有 md 文件，需要手动合并”这件事写得更明确。
