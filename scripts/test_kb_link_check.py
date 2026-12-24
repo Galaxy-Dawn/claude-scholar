@@ -1,0 +1,83 @@
+"""Check wikilink validation for embeds and table aliases in a temporary, bound research project."""
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "skills/obsidian-project-kb-core/scripts"
+KB = SCRIPTS / "project_kb.py"
+LINK_CHECK = SCRIPTS / "kb_link_check.py"
+
+
+class LinkCheckTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name).resolve()
+        self.repo = root / "study"
+        vault = root / "vault"
+        vault.mkdir()
+        subprocess.run(["git", "init", "--quiet", str(self.repo)], check=True)
+        subprocess.run(
+            [sys.executable, "-B", str(KB), "bootstrap", "--cwd", str(self.repo),
+             "--vault-path", str(vault), "--project-name", "Link Review"],
+            check=True, stdout=subprocess.DEVNULL,
+        )
+        self.project = vault / "Research/link-review"
+        self.write("Sources/Papers/Foo.md", "# Foo\n")
+
+    def write(self, rel, content):
+        path = self.project / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+
+    def broken_links(self, body):
+        self.write("Knowledge/links.md", body)
+        output = subprocess.check_output(
+            [sys.executable, "-B", str(LINK_CHECK), "--cwd", str(self.repo)], text=True,
+        )
+        return [item["target"] for item in json.loads(output)["broken_links"]]
+
+    def test_existing_attachments_and_table_aliases_resolve(self):
+        self.write("Results/figures/loss-curve.png", "png")
+        self.write("Sources/Docs/spec.pdf", "pdf")
+        body = (
+            "![[loss-curve.png|300]]\n"
+            "![[spec.pdf#page=3]]\n"
+            "![[Results/figures/loss-curve.png]]\n\n"
+            "| Paper | Figure |\n"
+            "|---|---|\n"
+            "| [[Sources/Papers/Foo\\|Foo]] | ![[loss-curve.png\\|300]] |\n"
+            "| [[Foo#Method\\|Method]] | [[Sources/Docs/spec.pdf#page=3\\|Spec]] |\n"
+        )
+        self.assertEqual(self.broken_links(body), [])
+
+    def test_duplicate_attachment_names_require_a_path(self):
+        self.write("Results/figures/run.png", "png")
+        self.write("Sources/Docs/run.png", "png")
+        body = "![[run.png]]\n![[Results/figures/run.png]]\n![[Sources/Docs/run.png]]\n"
+        self.assertEqual(self.broken_links(body), ["run.png"])
+
+    def test_markdown_suffix_does_not_hide_an_attachment(self):
+        self.write("Results/figures/run.png", "png")
+        self.write("Sources/Docs/run.png.md", "# About the figure")
+        self.assertEqual(self.broken_links("![[run.png]]\n[[Sources/Docs/run.png.md]]"), [])
+
+    def test_backslash_without_an_alias_is_not_stripped(self):
+        self.assertEqual(self.broken_links("[[Foo\\]]"), ["Foo\\"])
+
+    def test_missing_attachments_are_not_matched_to_notes_of_the_same_name(self):
+        self.write("Sources/Papers/spec.md", "# Spec paper\n")
+        self.write("Results/figures/loss-curve.md", "# Loss curve discussion\n")
+        body = (
+            "![[spec.pdf#page=3]]\n"
+            "![[loss-curve.png|300]]\n"
+            "| [[Sources/Papers/Gone\\|Gone]] |\n"
+        )
+        self.assertEqual(self.broken_links(body), ["spec.pdf", "loss-curve.png", "Sources/Papers/Gone"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

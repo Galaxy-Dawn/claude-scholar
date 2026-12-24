@@ -15,6 +15,7 @@ if str(SCRIPT_DIR) not in sys.path:
 import kb_common as common  # type: ignore
 
 WIKILINK_RE = re.compile(r'\[\[([^\]]+)\]\]')
+NOTE_SUFFIXES = ('.md', '.canvas')
 
 
 def parse_args() -> argparse.Namespace:
@@ -25,8 +26,8 @@ def parse_args() -> argparse.Namespace:
 
 
 def normalize_target(target: str) -> str:
-    target = target.split('|', 1)[0].split('#', 1)[0].strip()
-    for suffix in ('.md', '.canvas'):
+    target = target.replace(r'\|', '|').split('|', 1)[0].split('#', 1)[0].strip()
+    for suffix in NOTE_SUFFIXES:
         if target.endswith(suffix):
             target = target[:-len(suffix)]
             break
@@ -35,21 +36,27 @@ def normalize_target(target: str) -> str:
 
 def build_targets(project_root: Path) -> tuple[set[str], dict[str, list[str]]]:
     exact: set[str] = set()
-    stems: dict[str, list[str]] = {}
-    for suffix in ('*.md', '*.canvas'):
-        for path in project_root.rglob(suffix):
-            rel = str(path.relative_to(project_root)).replace(os.sep, '/')
-            note_ref = rel[:-len(path.suffix)]
-            exact.add(note_ref)
-            stems.setdefault(path.stem, []).append(note_ref)
-    return exact, stems
+    notes: dict[str, list[str]] = {}
+    attachments: dict[str, list[str]] = {}
+    for path in project_root.rglob('*'):
+        if not path.suffix or not path.is_file():
+            continue
+        ref = str(path.relative_to(project_root)).replace(os.sep, '/')
+        # Notes resolve without their extension; images, PDFs and other attachments need it.
+        if path.suffix in NOTE_SUFFIXES:
+            ref = ref[:-len(path.suffix)]
+            notes.setdefault(path.stem, []).append(ref)
+        else:
+            attachments.setdefault(path.name, []).append(ref)
+        exact.add(ref)
+    return exact, {**notes, **attachments}
 
 
 def main() -> None:
     args = parse_args()
     repo_root = common.find_repo_root(Path(args.cwd).expanduser().resolve())
     binding = common.resolve_binding(repo_root, args.project_id or None)
-    exact, stems = build_targets(binding.project_root)
+    exact, names = build_targets(binding.project_root)
     broken: list[dict[str, str]] = []
 
     for path in sorted(binding.project_root.rglob('*.md')):
@@ -64,7 +71,7 @@ def main() -> None:
             if target in exact:
                 continue
             basename = Path(target).name
-            if basename in stems and len(stems[basename]) == 1:
+            if basename in names and len(names[basename]) == 1:
                 continue
             broken.append({'file': rel, 'target': target})
 
