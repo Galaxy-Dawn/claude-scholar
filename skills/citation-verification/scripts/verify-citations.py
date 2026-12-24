@@ -146,8 +146,12 @@ def extract_latex_citations(tex_file: str) -> List[str]:
         with open(tex_file, 'r', encoding='utf-8') as f:
             content = f.read()
 
-        # 匹配 \cite{...} 命令
-        cite_pattern = r'\\cite(?:\[[^\]]*\])?\{([^}]+)\}'
+        # LaTeX、natbib 和 biblatex 的单组引用命令，支持星号及前后注。
+        cite_pattern = (
+            r'\\(?:[Cc]ite(?:p|t|alp|alt|author|year|yearpar|num)?'
+            r'|[Pp]arencite|[Tt]extcite|[Aa]utocite|[Ff]ootcite|[Ss]martcite|supercite|fullcite)'
+            r'\*?(?:\s*\[[^\]]*\]){0,2}\s*\{([^}]+)\}'
+        )
         citations = re.findall(cite_pattern, content)
 
         # 展开多个引用

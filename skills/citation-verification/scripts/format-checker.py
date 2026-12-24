@@ -439,8 +439,12 @@ def extract_latex_citations(tex_content: str) -> List[str]:
     Returns:
         引用 key 列表
     """
-    # 匹配 \cite{...} 命令
-    cite_pattern = r'\\cite(?:\[[^\]]*\])?(?:\[[^\]]*\])?\{([^}]+)\}'
+    # LaTeX、natbib 和 biblatex 的单组引用命令，支持星号及前后注。
+    cite_pattern = (
+        r'\\(?:[Cc]ite(?:p|t|alp|alt|author|year|yearpar|num)?'
+        r'|[Pp]arencite|[Tt]extcite|[Aa]utocite|[Ff]ootcite|[Ss]martcite|supercite|fullcite)'
+        r'\*?(?:\s*\[[^\]]*\]){0,2}\s*\{([^}]+)\}'
+    )
     citations = re.findall(cite_pattern, tex_content)
 
     # 展开多个引用
