@@ -245,6 +245,27 @@ def check_citation_consistency(tex_keys: List[str], bib_keys: List[str]) -> Dict
 # Layer 2: Existence Verification (存在性验证)
 # ============================================================================
 
+def normalize_crossref_work(work: Dict) -> Dict:
+    """把 CrossRef 的列表标题、作者对象和日期转换为通用字段，缺失的字段不参与评分"""
+    data = {}
+    titles = work.get('title')
+    if titles and titles[0]:
+        data['title'] = titles[0]
+    authors = []
+    for author in work.get('author') or []:
+        name = ' '.join(filter(None, (author.get('given'), author.get('family')))) or author.get('name')
+        if name:
+            authors.append(name)
+    if authors:
+        data['authors'] = authors
+    for key in ('issued', 'published'):
+        parts = (work.get(key) or {}).get('date-parts')
+        if parts and parts[0] and parts[0][0]:
+            data['year'] = parts[0][0]
+            break
+    return data
+
+
 def verify_with_crossref(doi: str) -> Optional[Dict]:
     """通过 CrossRef API 验证 DOI"""
     try:
@@ -252,7 +273,8 @@ def verify_with_crossref(doi: str) -> Optional[Dict]:
         response = requests.get(url, timeout=10)
         if response.status_code == 200:
             data = response.json()
-            return data.get('message')
+            work = data.get('message')
+            return normalize_crossref_work(work or {}) or None
         return None
     except Exception as e:
         print(f"CrossRef API 错误: {e}")
@@ -325,7 +347,7 @@ def verify_existence(entry: Dict) -> Tuple[bool, Optional[str], Optional[Dict]]:
 
     # 策略 3: 通用搜索
     if 'title' in entry:
-        authors = entry.get('author', '').split(' and ') if 'author' in entry else None
+        authors = split_bibtex_authors(entry['author']) if 'author' in entry else None
         data = verify_with_semantic_scholar(entry['title'], authors)
         if data:
             return True, 'semantic_scholar', data
@@ -355,6 +377,20 @@ def match_title(title1: str, title2: str, threshold: float = 0.85) -> Dict:
         'match': ratio >= threshold,
         'similarity': ratio
     }
+
+
+def split_bibtex_authors(field: str) -> List[str]:
+    """按顶层的 and 拆分 BibTeX 作者列表，允许换行，保留花括号内的机构名"""
+    names, depth, start = [], 0, 0
+    for match in re.finditer(r'[{}]|\s+and\s+', field, re.IGNORECASE):
+        token = match.group()
+        if token in '{}':
+            depth += 1 if token == '{' else -1
+        elif depth == 0:
+            names.append(field[start:match.start()])
+            start = match.end()
+    names.append(field[start:])
+    return [name.strip() for name in names if name.strip()]
 
 
 def normalize_author_name(name: str) -> str:
@@ -415,7 +451,7 @@ def calculate_match_score(entry: Dict, api_data: Dict, threshold: float) -> floa
 
     # 作者匹配
     if 'author' in entry and 'authors' in api_data:
-        entry_authors = entry['author'].split(' and ')
+        entry_authors = split_bibtex_authors(entry['author'])
         result = match_authors(entry_authors, api_data['authors'])
         scores['authors'] = result['similarity']
 
