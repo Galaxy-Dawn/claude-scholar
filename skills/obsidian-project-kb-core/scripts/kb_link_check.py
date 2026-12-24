@@ -6,7 +6,7 @@ import json
 import os
 import re
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
@@ -70,7 +70,7 @@ def main() -> None:
                 continue
             if target in exact:
                 continue
-            basename = Path(target).name
+            basename = PurePosixPath(target).name
             if basename in names and len(names[basename]) == 1:
                 continue
             broken.append({'file': rel, 'target': target})

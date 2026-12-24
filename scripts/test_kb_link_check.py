@@ -68,6 +68,11 @@ class LinkCheckTest(unittest.TestCase):
     def test_backslash_without_an_alias_is_not_stripped(self):
         self.assertEqual(self.broken_links("[[Foo\\]]"), ["Foo\\"])
 
+    def test_attachment_basename_uses_wikilink_separators_on_every_platform(self):
+        self.write("Results/figures/chart.png", "png")
+        body = r"![[chart.png\|300]] ![[chart.png\]] ![[missing\chart.png]]"
+        self.assertEqual(self.broken_links(body), ["chart.png\\", r"missing\chart.png"])
+
     def test_missing_attachments_are_not_matched_to_notes_of_the_same_name(self):
         self.write("Sources/Papers/spec.md", "# Spec paper\n")
         self.write("Results/figures/loss-curve.md", "# Loss curve discussion\n")
