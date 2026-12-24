@@ -285,6 +285,38 @@ class GranolaIngestTest(unittest.TestCase):
         for _, link in expected:
             self.assertEqual(self.index.read_text(encoding='utf-8').count(link), 1)
 
+    def test_kb_rename_and_archive_update_paper_paths_in_frontmatter(self) -> None:
+        papers = self.root / 'Sources/Papers'
+        (papers / 'Target.md').write_text('---\ntype: paper\ntitle: Target\n---\n# Target\n', encoding='utf-8')
+        citing = papers / 'Citing.md'
+        body = '# Citing\n- Sources/Papers/Target stays as prose.\n- [[Sources/Papers/Target|target]]\n'
+        citing.write_text(
+            '---\ntype: paper\ntitle: Sources/Papers/Target\naliases:\n  - Sources/Papers/Target\n'
+            'related_papers:\n  - "Sources/Papers/Target"\n'
+            '  - Sources/Papers/Target-2\n  - ./Sources/Papers/Target.md  # note\n'
+            'linked_knowledge:\n  - \'Sources/Papers/Target.md\'\n'
+            'paper_relationships:\n  - "Sources/Papers/Target::complements"\n'
+            'linked_papers:\n- "Papers/Target.md"\n---\n' + body,
+            encoding='utf-8',
+        )
+        self.kb('sync')
+        self.kb('note-lifecycle', '--mode', 'rename', '--note', 'Sources/Papers/Target.md',
+                '--dest', 'Sources/Papers/Renamed.md')
+        self.assertEqual(
+            citing.read_text(encoding='utf-8'),
+            '---\ntype: paper\ntitle: Sources/Papers/Target\naliases:\n  - Sources/Papers/Target\n'
+            'related_papers:\n  - "Sources/Papers/Renamed"\n'
+            '  - Sources/Papers/Target-2\n  - ./Sources/Papers/Renamed.md  # note\n'
+            'linked_knowledge:\n  - \'Sources/Papers/Renamed.md\'\n'
+            'paper_relationships:\n  - "Sources/Papers/Renamed::complements"\n'
+            'linked_papers:\n- "Papers/Renamed.md"\n---\n'
+            + body.replace('[[Sources/Papers/Target|', '[[Sources/Papers/Renamed|'),
+        )
+        self.kb('note-lifecycle', '--mode', 'archive', '--note', 'Sources/Papers/Renamed.md')
+        text = citing.read_text(encoding='utf-8')
+        self.assertIn('  - "Archive/Sources/Papers/Renamed::complements"\n', text)
+        self.assertIn('- Sources/Papers/Target stays as prose.\n', text)
+
     def test_kb_rename_preserves_a_registered_meeting_id(self) -> None:
         first = self.ingest()
         [(source_id, old_link)] = self.granola_registry_entries()
