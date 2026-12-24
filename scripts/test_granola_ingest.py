@@ -729,6 +729,56 @@ class GranolaIngestTest(unittest.TestCase):
                 for note in (self.note, second):
                     self.assertIn(f'[[Sources/Interviews/{note.stem}]]', index)
 
+    def test_archive_refuses_to_replace_an_earlier_meeting(self) -> None:
+        first = self.ingest()
+        args = ('note-lifecycle', '--mode', 'archive', '--note', first['note'])
+        archived = self.root / json.loads(self.kb(*args).stdout)['to']
+        second = self.ingest(meeting_id=SECOND_ID, summary=['Second meeting'])
+        self.assertEqual(second['note'], first['note'])
+        reference = self.root / 'Knowledge/latest.md'
+        reference.write_text(f'[[{self.note.relative_to(self.root).as_posix()[:-3]}]]\n', encoding='utf-8')
+        before = {path: path.read_bytes() for path in (archived, self.note, reference, self.registry, self.index)}
+
+        result = self.run_cli(KB_HELPER, *args, check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('archive destination', result.stderr)
+        self.assertIn(archived.relative_to(self.root).as_posix(), result.stderr)
+        for path, content in before.items():
+            self.assertEqual(path.read_bytes(), content, path)
+
+        self.assertEqual(self.ingest()['status'], 'archived')
+        self.assertEqual(self.ingest(meeting_id=SECOND_ID)['status'], 'existing')
+
+        new_path = 'Sources/Interviews/second-meeting.md'
+        self.kb('note-lifecycle', '--mode', 'rename', '--note', second['note'], '--dest', new_path)
+        self.kb('note-lifecycle', '--mode', 'archive', '--note', new_path)
+        self.assertEqual(archived.read_bytes(), before[archived])
+        self.assertEqual(self.ingest(meeting_id=SECOND_ID)['note'], f'Archive/{new_path}')
+
+    def test_archive_preserves_a_path_still_in_archive_history(self) -> None:
+        note = self.ingest()['note']
+        args = ('note-lifecycle', '--mode', 'archive', '--note', note)
+        archived = self.root / json.loads(self.kb(*args).stdout)['to']
+        archived.unlink()
+        self.assertEqual(self.ingest(meeting_id=SECOND_ID)['note'], note)
+        before = self.registry.read_bytes()
+        result = self.run_cli(KB_HELPER, *args, check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('archive destination', result.stderr)
+        self.assertEqual(self.registry.read_bytes(), before)
+        self.assertTrue(self.note.is_file())
+        self.assertFalse(archived.exists())
+
+    def test_archive_refuses_a_directory_at_the_destination(self) -> None:
+        note = self.ingest()['note']
+        target = self.root / 'Archive' / note
+        target.mkdir(parents=True)
+        result = self.run_cli(KB_HELPER, 'note-lifecycle', '--mode', 'archive', '--note', note, check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('archive destination', result.stderr)
+        self.assertTrue(self.note.is_file())
+        self.assertFalse(list(target.iterdir()))
+
     def test_renamed_and_archived_notes_remain_unique(self) -> None:
         title = 'Discussion of the evaluation split'
         self.note = self.root / self.ingest(title=title)['note']
