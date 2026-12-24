@@ -27,8 +27,8 @@ REQUIRED_FRONTMATTER_FIELDS = (
     "updated",
 )
 
-ZOTERO_KEY_RE = re.compile(r'^zotero_key:\s*"?([A-Z0-9]+)"?', re.MULTILINE)
-FRONTMATTER_RE = re.compile(r'^---\n(.*?)\n---\n', re.DOTALL)
+ZOTERO_KEY_RE = re.compile(r'''^zotero_key:[ \t]*(["']?)(?P<key>[A-Z0-9]+)\1(?:[ \t]+#.*)?[ \t]*$''', re.MULTILINE)
+FRONTMATTER_RE = re.compile(r'^\ufeff?---\n(.*?)\n---\n', re.DOTALL)
 FIELD_RE_TEMPLATE = r'^{}:\s*'
 INVENTORY_ROW_RE = re.compile(r'^\|\s*([A-Z0-9]+)\s*\|\s*(.*?)\|\s*(.*?)\|\s*(.*?)\|\s*$')
 
@@ -86,14 +86,14 @@ def collect_note_status(
     for path in sorted(papers_dir.glob("*.md")):
         text = path.read_text(encoding="utf-8")
         frontmatter = extract_frontmatter(text)
-        match = ZOTERO_KEY_RE.search(text)
+        match = ZOTERO_KEY_RE.search(frontmatter)
         if not match:
             skipped_without_key.append(path.name)
             if strict_missing_zotero_key:
                 issues.append(f"{path.name}: missing zotero_key")
             continue
 
-        zotero_key = match.group(1)
+        zotero_key = match.group("key")
         if zotero_key in key_to_file:
             issues.append(
                 f"{path.name}: duplicate zotero_key {zotero_key} also used by {key_to_file[zotero_key]}"
