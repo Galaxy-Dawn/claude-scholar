@@ -57,6 +57,25 @@ class CanvasOutputTest(unittest.TestCase):
         self.assertEqual(list(self.project.rglob("*.canvas")), [self.default])
         self.assert_paper_on_canvas(self.default, self.paper)
 
+    def test_markdown_map_keeps_distinct_papers_and_concepts_with_the_same_ascii_slug(self):
+        self.paper.with_name("探索.md").write_text(
+            "---\nconcepts:\n  - 规划\n  - 检索\nrelated_papers:\n  - Sources/Papers/协作\n---\n",
+            encoding="utf-8",
+        )
+        self.paper.with_name("协作.md").write_text("---\nconcepts:\n  - 规划\n---\n", encoding="utf-8")
+        script = LITERATURE / "scripts/build_literature_graph.py"
+        subprocess.run(
+            [sys.executable, "-B", str(script), "--cwd", str(self.repo)],
+            check=True, stdout=subprocess.DEVNULL,
+        )
+        graph = (self.project / "Knowledge/Literature-Map.md").read_text(encoding="utf-8")
+        edges = re.findall(r"(\w+) -->\|related\| (\w+)", graph)
+        self.assertEqual(len(edges), 1)
+        self.assertNotEqual(*edges[0])
+        concepts = re.findall(r"-->\|concept\| (\w+)", graph)
+        self.assertEqual(len(concepts), 3)
+        self.assertEqual(len(set(concepts)), 2)
+
     def test_explicit_output_writes_a_copy_and_preserves_the_working_canvas(self):
         self.build()
         edited = self.move_node_by_hand(self.default)
