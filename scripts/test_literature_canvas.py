@@ -73,6 +73,36 @@ class CanvasOutputTest(unittest.TestCase):
         self.assert_paper_on_canvas(self.default, new_paper)
         self.assertEqual(self.presentation.read_bytes(), edited)
 
+    def test_documented_paper_schema_keeps_custom_subfields_and_relationships(self):
+        self.paper.write_text(
+            "---\nsubfield: geometry-and-representation\n---\n# Example paper\n", encoding="utf-8",
+        )
+        follow_up = self.paper.with_name("follow-up.md")
+        follow_up.write_text(
+            "---\nsubfield: speech-transfer\npaper_relationships:\n"
+            '  - "Sources/Papers/example::complements"\n---\n# Follow-up paper\n',
+            encoding="utf-8",
+        )
+        self.build()
+        self.assert_paper_on_canvas(self.default, self.paper)
+        self.assert_paper_on_canvas(self.default, follow_up)
+        canvas = json.loads(self.default.read_text(encoding="utf-8"))
+        self.assertIn("Speech Transfer", [n.get("label") for n in canvas["nodes"]])
+        ids = {Path(node["file"]).name: node["id"] for node in canvas["nodes"] if node["type"] == "file"}
+        self.assertIn(
+            (ids["follow-up.md"], ids["example.md"], "complements"),
+            [(e["fromNode"], e["toNode"], e["label"]) for e in canvas["edges"]],
+        )
+
+    def test_new_subfields_start_below_the_tallest_group_in_the_previous_row(self):
+        for i, field in enumerate(["geometry-and-representation"] * 5 + ["speech-transfer"]):
+            self.paper.with_name(f"paper-{i}.md").write_text(f"---\nsubfield: {field}\n---\n", encoding="utf-8")
+        self.build()
+        canvas = json.loads(self.default.read_text(encoding="utf-8"))
+        groups = {node["label"]: node for node in canvas["nodes"] if node["type"] == "group"}
+        first = groups["Geometry and representation"]
+        self.assertGreaterEqual(groups["Speech Transfer"]["y"], first["y"] + first["height"])
+
 
 class CanvasGuidanceTest(unittest.TestCase):
     def test_literature_and_zotero_point_to_the_same_opt_in_rule(self):
