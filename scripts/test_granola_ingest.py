@@ -739,7 +739,8 @@ class GranolaIngestTest(unittest.TestCase):
         reference.write_text(f'[[{self.note.relative_to(self.root).as_posix()[:-3]}]]\n', encoding='utf-8')
         before = {path: path.read_bytes() for path in (archived, self.note, reference, self.registry, self.index)}
 
-        result = self.run_cli(KB_HELPER, *args, check=False)
+        with patch.dict(os.environ, {'PYTHONIOENCODING': 'cp1252'}):
+            result = self.run_cli(KB_HELPER, *args, check=False)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('archive destination', result.stderr)
         self.assertIn(archived.relative_to(self.root).as_posix(), result.stderr)

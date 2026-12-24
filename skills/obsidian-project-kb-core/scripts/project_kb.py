@@ -639,7 +639,9 @@ def main() -> None:
 
 
 if __name__ == '__main__':
-    # Piped JSON may contain Unicode vault paths on a Windows legacy code page.
+    # JSON and error messages can both contain Unicode vault paths on Windows.
     if not sys.stdout.isatty():
         sys.stdout.reconfigure(encoding='utf-8')
+    if not sys.stderr.isatty():
+        sys.stderr.reconfigure(encoding='utf-8')
     main()
