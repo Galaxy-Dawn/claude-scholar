@@ -80,6 +80,8 @@ After batch ingestion or schema refactors:
 3. verify all covered notes use the same canonical section schema
 4. update the project `Daily/` note and project memory with what changed
 
+The verifier reads the top-level `zotero_key` in the opening frontmatter. Bare, single-quoted and double-quoted keys are accepted. Examples in the body do not count toward coverage. Use `--strict-missing-zotero-key` to fail on notes without a key.
+
 Recommended verification command:
 
 ```bash
