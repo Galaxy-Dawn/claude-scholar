@@ -48,6 +48,24 @@ def _token_match(text: str, query: str) -> bool:
     return all(tok in hay for tok in query_tokens)
 
 
+# Requiring common connective words such as "for" can exclude otherwise matching papers.
+ARXIV_STOP_WORDS = {"a", "an", "and", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with"}
+
+
+def _arxiv_terms(query: str) -> str:
+    # Keep explicit arXiv expressions intact. The API joins unqualified free text with OR.
+    unquoted = re.sub(r'"[^"]*"', "", query)
+    if re.search(r"\b(?:ANDNOT|AND|OR)\b|[()]|(?:^|\s)\w+:", unquoted):
+        return query
+    terms = []
+    for phrase, word in re.findall(r'"([^"]+)"|(\S+)', query):
+        if phrase.strip():
+            terms.append(f'all:"{phrase.strip()}"')
+        elif re.search(r"\w", word) and word.lower() not in ARXIV_STOP_WORDS:
+            terms.append(f"all:{word}")
+    return " AND ".join(terms)
+
+
 def search_arxiv(
     query: str,
     max_results: int = 50,
@@ -56,11 +74,15 @@ def search_arxiv(
 ) -> List[Dict]:
     base_url = "https://export.arxiv.org/api/query?"
 
+    clauses = []
     if categories:
-        cat_query = " OR ".join([f"cat:{cat}" for cat in categories])
-        search_query = f"search_query=({quote_plus(cat_query)})+AND+all:{quote_plus(query)}"
-    else:
-        search_query = f"search_query=all:{quote_plus(query)}"
+        clauses.append(" OR ".join([f"cat:{cat}" for cat in categories]))
+    terms = _arxiv_terms(query)
+    if not terms:
+        print("[arXiv] no search terms")
+        return []
+    clauses.append(terms)
+    search_query = "search_query=" + quote_plus(" AND ".join(f"({c})" for c in clauses))
 
     params = f"&start=0&max_results={max_results}&sortBy=submittedDate&sortOrder=descending"
     url = base_url + search_query + params
@@ -70,6 +92,9 @@ def search_arxiv(
     papers: List[Dict] = []
 
     for entry in feed.entries:
+        if re.match(r"https?://arxiv\.org/api/errors(?:#|$)", entry.id):
+            print(f"[arXiv] {entry.summary}")
+            return []
         published = datetime(*entry.published_parsed[:6])
         if not _in_time_window(published.strftime("%Y-%m-%d"), months):
             continue
