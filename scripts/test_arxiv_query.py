@@ -48,6 +48,10 @@ class ArxivQueryTest(unittest.TestCase):
     def test_operators_inside_a_phrase_are_literal(self):
         self.assertEqual(arxiv_query('"AND gate" circuit'), '(all:"AND gate" AND all:circuit)')
 
+    def test_hyphenated_benchmark_name_is_not_a_boolean_operator(self):
+        self.assertEqual(arxiv_query("OR-Bench evaluation", ["cs.CL"]),
+                         "(cat:cs.CL) AND (all:OR-Bench AND all:evaluation)")
+
     def test_explicit_arxiv_expressions_are_grouped_but_not_rewritten(self):
         for query in ('diffusion OR flow matching', 'transformers ANDNOT vision',
                       '(diffusion OR "flow matching") protein', 'ti:transformers AND au:vaswani'):

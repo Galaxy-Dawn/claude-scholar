@@ -55,7 +55,7 @@ ARXIV_STOP_WORDS = {"a", "an", "and", "by", "for", "from", "in", "of", "on", "or
 def _arxiv_terms(query: str) -> str:
     # Keep explicit arXiv expressions intact. The API joins unqualified free text with OR.
     unquoted = re.sub(r'"[^"]*"', "", query)
-    if re.search(r"\b(?:ANDNOT|AND|OR)\b|[()]|(?:^|\s)\w+:", unquoted):
+    if re.search(r"(?:^|\s)(?:ANDNOT|AND|OR)(?=\s|$)|[()]|(?:^|\s)\w+:", unquoted):
         return query
     terms = []
     for phrase, word in re.findall(r'"([^"]+)"|(\S+)', query):
