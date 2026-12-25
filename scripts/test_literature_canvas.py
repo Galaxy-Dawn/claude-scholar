@@ -94,6 +94,18 @@ class CanvasOutputTest(unittest.TestCase):
             [(e["fromNode"], e["toNode"], e["label"]) for e in canvas["edges"]],
         )
 
+    def test_knowledge_note_can_link_to_a_paper_through_frontmatter_alone(self):
+        note = self.project / "Knowledge/overview.md"
+        note.write_text('---\nlinked_papers:\n  - "Sources/Papers/example.md"\n---\n# Overview\n', encoding="utf-8")
+        self.build()
+        canvas = json.loads(self.default.read_text(encoding="utf-8"))
+        ids = {Path(node["file"]).name: node["id"] for node in canvas["nodes"] if node["type"] == "file"}
+        self.assertIn(note.name, ids)
+        self.assertIn(
+            (ids[note.name], ids[self.paper.name], "summarizes"),
+            [(e["fromNode"], e["toNode"], e["label"]) for e in canvas["edges"]],
+        )
+
     def test_new_subfields_start_below_the_tallest_group_in_the_previous_row(self):
         for i, field in enumerate(["geometry-and-representation"] * 5 + ["speech-transfer"]):
             self.paper.with_name(f"paper-{i}.md").write_text(f"---\nsubfield: {field}\n---\n", encoding="utf-8")

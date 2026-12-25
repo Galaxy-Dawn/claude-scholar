@@ -321,6 +321,8 @@ def collect_notes(folder: Path, folder_name: str, vault_root: Path, limit: int) 
 
 
 def looks_like_literature_knowledge(note: NoteRecord) -> bool:
+    if note.linked_papers:
+        return True
     key = note.note_relpath.lower()
     if any(token in key for token in ("literature", "paper", "method", "survey", "gap", "related")):
         return True
