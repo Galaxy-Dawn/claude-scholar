@@ -343,6 +343,10 @@ Claude Code で Granola の会議を選ぶかローカルのエクスポート�
 クライアント設定は [MCP_SETUP.ja-JP.md](./MCP_SETUP.ja-JP.md)、プロモーション手順は
 [`xquik-promotion.md`](./skills/post-acceptance/references/xquik-promotion.md) を参照してください。
 
+### Claude-Mem（任意）
+
+セッションを跨いだ研究・開発の意思決定を思い出す必要がある場合は、[Claude-Mem](https://github.com/thedotmack/claude-mem)（`/claude-mem` および `claude-mem` スキル）を利用できます。ローカルの SQLite/FTS5 ワーカー（`http://127.0.0.1:37777`）または MCP（`npx -y claude-mem@17.18.1 mcp`）に対して 3 段階プログレッシブ開示（`search` -> `timeline` -> `get_observations`）を実行します。詳細は [CLAUDE-MEM-WORKFLOW.md](./skills/claude-mem/references/CLAUDE-MEM-WORKFLOW.md) と [MCP_SETUP.ja-JP.md](./MCP_SETUP.ja-JP.md) を参照してください。
+
 ## 主要ワークフロー
 
 アイデアから出版まで — 7段階の学術研究ライフサイクル。
