@@ -224,6 +224,33 @@ codex mcp list
 を参照してください。最新のクライアント設定は
 [Xquik MCPガイド](https://docs.xquik.com/mcp/overview)で確認してください。
 
+### 5. Claude-Mem MCP（任意）
+
+**対象**: `claude-mem` スキルおよび `/claude-mem` コマンド（[thedotmack/claude-mem](https://github.com/thedotmack/claude-mem)）。
+
+ローカルの SQLite/FTS5 MCP 読み取りには **API キー不要**です（`Node ^20.19.0 || >=22.12.0` と `Bun >=1.2.16` が必要。初回は `npx claude-mem install` でローカルフックと `http://127.0.0.1:37777` ワーカーを初期化します）。
+
+#### Claude Code / ローカル stdio MCP
+
+```json
+{
+  "mcpServers": {
+    "claude-mem": {
+      "command": "npx",
+      "args": ["-y", "claude-mem@17.18.1", "mcp"]
+    }
+  }
+}
+```
+
+#### ホスト型 Streamable-HTTP MCP（任意）
+
+OAuth 2.1 PKCE + RFC 7591 動的クライアント登録（`https://cmem.ai/oauth/register`、静的 API キーなし）を利用する場合：
+
+```bash
+claude mcp add --transport http claude-mem https://cmem.ai/api/mcp
+```
+
 ## 検証
 
 設定後、CLIを再起動してMCPサーバーの接続を確認:

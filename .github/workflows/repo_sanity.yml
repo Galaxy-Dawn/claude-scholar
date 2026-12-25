@@ -31,6 +31,9 @@ jobs:
       - name: Test Granola meeting ingestion
         run: python3 -B scripts/test_granola_ingest.py
 
+      - name: Test Claude-Mem memory helper
+        run: python3 -B scripts/test_claude_mem.py
+
       - name: Check tracked top-level docs for obvious machine-specific paths
         run: |
           set -euo pipefail
