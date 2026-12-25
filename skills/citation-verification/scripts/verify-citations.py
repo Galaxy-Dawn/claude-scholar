@@ -395,6 +395,8 @@ def split_bibtex_authors(field: str) -> List[str]:
 
 def normalize_author_name(name: str) -> str:
     """标准化作者名"""
+    if name.startswith('{') and name.endswith('}'):
+        name = name[1:-1]
     parts = name.replace(',', '').split()
     return ' '.join(sorted(parts)).lower()
 

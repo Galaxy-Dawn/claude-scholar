@@ -77,6 +77,14 @@ class CrossRefVerificationTest(unittest.TestCase):
         self.assertEqual(module.split_bibtex_authors('{Research and Development} and\n Doe, Jane'),
                          ['{Research and Development}', 'Doe, Jane'])
 
+    def test_group_author_matches_without_bibtex_grouping_braces(self):
+        module = load()
+        work = module.normalize_crossref_work({'author': [{'name': 'Research and Development'}]})
+        entry = {'author': '{Research and Development}'}
+        self.assertEqual(module.calculate_match_score(entry, work, 0.85), 1.0)
+        entry['author'] = '{Research and Education}'
+        self.assertEqual(module.calculate_match_score(entry, work, 0.85), 0.0)
+
     def test_empty_work_falls_through_to_other_sources(self):
         module = load()
         work = {'DOI': ENTRY['doi'], 'title': [''], 'issued': {'date-parts': [[None]]}}
