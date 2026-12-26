@@ -289,21 +289,29 @@ def ingest_meeting(
     root = binding.project_root
     interviews = root / 'Sources' / 'Interviews'
     registry = common.registry_path(root)
-    for path in (interviews, registry, root / '02-Index.md'):
+    index = root / '02-Index.md'
+    for path in (interviews, registry, index):
         if not path.resolve().is_relative_to(root):
             raise ValueError('the import path must stay inside the bound Obsidian project')
     with common.project_write_lock(root):
         existing = existing_meeting(root, meeting_id)
-        if previous_note is not None and (existing is None or existing.is_relative_to(root / 'Archive')):
+        archived = existing is not None and existing.is_relative_to(root / 'Archive')
+        if previous_note is not None and (existing is None or archived):
             raise ValueError('--previous-note requires an existing, unarchived meeting note')
+        if not archived:
+            # A note left by a failed import would take precedence over corrected input on retry.
+            try:
+                common.read_text(index)
+            except UnicodeDecodeError as exc:
+                raise ValueError(f'{index.name} must be valid UTF-8. Repair it before retrying.') from exc
         if existing is None:
             note = create_meeting_note(root, interviews / meeting_filename(meeting_date, title), note_bytes)
             status = 'created'
         else:
             note = existing
-            status = 'archived' if note.is_relative_to(root / 'Archive') else 'existing'
+            status = 'archived' if archived else 'existing'
         relative = note.relative_to(root).as_posix()
-        if status != 'archived':
+        if not archived:
             old_link = None
             if status == 'existing':
                 title = saved_title(note, title)

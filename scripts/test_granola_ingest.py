@@ -993,6 +993,49 @@ ingest_granola.main()
                 self.assertIn('Granola import failed:', failed.stderr)
                 self.assertFalse(self.note.exists())
 
+    def test_invalid_index_leaves_no_stale_meeting_on_retry(self) -> None:
+        original = self.index.read_bytes()
+        registry = self.registry.read_bytes()
+        self.index.write_bytes(original + b'\xff')
+        failed = self.run_cli(GRANOLA_HELPER, '--input', '-',
+                              stdin=json.dumps(self.meeting(summary=['First attempt'])), check=False)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertFalse(self.note.exists())
+        self.assertEqual(self.registry.read_bytes(), registry)
+        self.assertEqual(self.index.read_bytes(), original + b'\xff')
+        self.assertIn('02-Index.md', failed.stderr)
+
+        self.index.write_bytes(original)
+        retry = self.ingest(meeting_date='2026-11-22', summary=['Corrected summary'])
+        self.assertEqual(retry['status'], 'created')
+        note = self.root / retry['note']
+        self.assertEqual(note.name, self.note.name.replace('26-11-21', '26-11-22'))
+        text = note.read_text(encoding='utf-8')
+        self.assertIn('meeting_date: 2026-11-22', text)
+        self.assertIn('Corrected summary', text)
+        self.assertNotIn('First attempt', text)
+
+    def test_invalid_index_blocks_registry_rebuild_for_existing_meeting(self) -> None:
+        self.ingest()
+        edited = self.note.read_bytes() + b'\nManual annotation\n'
+        self.note.write_bytes(edited)
+        self.registry.unlink()
+        self.index.write_bytes(b'\xff')
+        failed = self.run_cli(GRANOLA_HELPER, '--input', '-', stdin=json.dumps(self.meeting()), check=False)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertFalse(self.registry.exists())
+        self.assertEqual(self.note.read_bytes(), edited)
+
+    def test_archived_meeting_does_not_require_a_readable_index(self) -> None:
+        note = self.ingest()['note']
+        self.kb('note-lifecycle', '--mode', 'archive', '--note', note)
+        self.index.write_bytes(b'\xff')
+        registry = self.registry.read_bytes()
+        retry = self.ingest()
+        self.assertEqual((retry['status'], retry['note']), ('archived', f'Archive/{note}'))
+        self.assertEqual(self.index.read_bytes(), b'\xff')
+        self.assertEqual(self.registry.read_bytes(), registry)
+
     def test_invalid_unicode_leaves_note_available_for_retry(self) -> None:
         payload = json.dumps(self.meeting(summary=['A lone surrogate: \ud800']))
         failed = self.run_cli(GRANOLA_HELPER, '--input', '-', stdin=payload, check=False)
