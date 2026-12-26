@@ -15,5 +15,6 @@
 ## Defaults
 
 - “remove project knowledge” means `archive`, not `purge`
+- if the archive destination exists or is listed in archive history, rename the active note to a free path and archive it again
 - note archive history remains visible in `_system/registry.md`
 - archived notes may still be referenced for historical context, but they are not active canonical notes

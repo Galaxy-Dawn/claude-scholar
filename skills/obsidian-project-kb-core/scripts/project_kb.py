@@ -504,9 +504,16 @@ def note_lifecycle(binding: common.Binding, mode: str, note: str, dest: str = ''
 
         if mode == 'archive':
             archived = binding.project_root / 'Archive' / source_rel
+            archived_rel = archived.relative_to(binding.project_root).as_posix()
+            history = common.parse_registry_md(common.registry_path(binding.project_root))['Archive']
+            links = {common.wikilink(archived_rel).casefold(), f'[[{archived_rel}]]'.casefold()}
+            if os.path.lexists(archived) or any(row['Archived Path'].casefold() in links for row in history):
+                raise SystemExit(
+                    f'The archive destination is occupied or reserved: {archived_rel}. '
+                    'Rename the active note to a free path first.'
+                )
             ensure_parent(archived)
             shutil.move(str(source), str(archived))
-            archived_rel = str(archived.relative_to(binding.project_root)).replace(os.sep, '/')
             rewritten = rewrite_project_references(binding.project_root, source_rel, archived_rel)
             common.registry_archive(binding.project_root, source_rel, archived_rel, reason=reason)
             common.update_index(binding.project_root)
@@ -632,7 +639,9 @@ def main() -> None:
 
 
 if __name__ == '__main__':
-    # Piped JSON may contain Unicode vault paths on a Windows legacy code page.
+    # JSON and error messages can both contain Unicode vault paths on Windows.
     if not sys.stdout.isatty():
         sys.stdout.reconfigure(encoding='utf-8')
+    if not sys.stderr.isatty():
+        sys.stderr.reconfigure(encoding='utf-8')
     main()
