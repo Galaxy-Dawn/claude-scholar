@@ -1054,12 +1054,14 @@ _LIST_ITEM = re.compile(
 
 def replace_paper_references(content: str, old_rel: str, new_rel: str) -> str:
     """Follow moved notes in the literature workflow's frontmatter lists."""
-    if not content.startswith('---\n'):
+    opener = re.match(r'\ufeff?---\n', content)
+    if not opener:
         return content
-    end = re.search(r'^---[ \t]*$', content[4:], re.MULTILINE)
+    start = opener.end()
+    end = re.search(r'^---[ \t]*$', content[start:], re.MULTILINE)
     if not end:
         return content
-    lines = content[4:4 + end.start()].split('\n')
+    lines = content[start:start + end.start()].split('\n')
     old_target = old_rel.removesuffix('.md')
     new_target = new_rel.removesuffix('.md')
     targets = {old_target: new_target}
@@ -1080,16 +1082,16 @@ def replace_paper_references(content: str, old_rel: str, new_rel: str) -> str:
         value = _frontmatter_scalar(item[2])
         if not value:
             continue
-        target, separator, relation = value.partition('::')
+        target = value.partition('::')[0].strip()
         replacement = targets.get(target.removeprefix('./').removesuffix('.md'))
         if replacement is None:
             continue
         prefix = './' if target.startswith('./') else ''
         extension = '.md' if target.endswith('.md') else ''
-        updated = prefix + replacement + extension + separator + relation
+        updated = value.replace(target, prefix + replacement + extension, 1)
         if item[2].startswith("'") and '\n' not in updated:
             updated = "'" + updated.replace("'", "''") + "'"
         elif item[2].startswith('"') or not re.fullmatch(r'[\w./][\w./ -]*', updated):
             updated = json.dumps(updated, ensure_ascii=False)
         lines[i] = item[1] + updated + item[3]
-    return content[:4] + '\n'.join(lines) + content[4 + end.start():]
+    return content[:start] + '\n'.join(lines) + content[start + end.start():]

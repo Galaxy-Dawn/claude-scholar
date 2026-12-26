@@ -285,6 +285,17 @@ class GranolaIngestTest(unittest.TestCase):
         for _, link in expected:
             self.assertEqual(self.index.read_text(encoding='utf-8').count(link), 1)
 
+    def test_note_move_preserves_bom_and_updates_literature_references(self) -> None:
+        papers = self.root / 'Sources/Papers'
+        (papers / 'A.md').write_text('# A\n', encoding='utf-8')
+        citing = papers / 'B.md'
+        text = '\ufeff---\nrelated_papers:\n  - Sources/Papers/A\n---\n# B\n'
+        citing.write_text(text, encoding='utf-8')
+        self.kb('sync')
+        self.kb('note-lifecycle', '--mode', 'rename', '--note', 'Sources/Papers/A.md',
+                '--dest', 'Sources/Papers/Renamed.md')
+        self.assertEqual(citing.read_text(encoding='utf-8'), text.replace('/A\n', '/Renamed\n'))
+
     def test_kb_rename_and_archive_update_paper_paths_in_frontmatter(self) -> None:
         papers = self.root / 'Sources/Papers'
         (papers / 'Target.md').write_text('---\ntype: paper\ntitle: Target\n---\n# Target\n', encoding='utf-8')
@@ -295,7 +306,7 @@ class GranolaIngestTest(unittest.TestCase):
             'related_papers:\n  - "Sources/Papers/Target"\n'
             '  - Sources/Papers/Target-2\n  - ./Sources/Papers/Target.md  # note\n'
             'linked_knowledge:\n  - \'Sources/Papers/Target.md\'\n'
-            'paper_relationships:\n  - "Sources/Papers/Target::complements"\n'
+            'paper_relationships:\n  - "Sources/Papers/Target::complements"\n  - "Papers/Target.md :: extends"\n'
             'linked_papers:\n- "Papers/Target.md"\n---\n' + body,
             encoding='utf-8',
         )
@@ -308,13 +319,14 @@ class GranolaIngestTest(unittest.TestCase):
             'related_papers:\n  - "Sources/Papers/Renamed"\n'
             '  - Sources/Papers/Target-2\n  - ./Sources/Papers/Renamed.md  # note\n'
             'linked_knowledge:\n  - \'Sources/Papers/Renamed.md\'\n'
-            'paper_relationships:\n  - "Sources/Papers/Renamed::complements"\n'
+            'paper_relationships:\n  - "Sources/Papers/Renamed::complements"\n  - "Papers/Renamed.md :: extends"\n'
             'linked_papers:\n- "Papers/Renamed.md"\n---\n'
             + body.replace('[[Sources/Papers/Target|', '[[Sources/Papers/Renamed|'),
         )
         self.kb('note-lifecycle', '--mode', 'archive', '--note', 'Sources/Papers/Renamed.md')
         text = citing.read_text(encoding='utf-8')
         self.assertIn('  - "Archive/Sources/Papers/Renamed::complements"\n', text)
+        self.assertIn('  - "Archive/Sources/Papers/Renamed.md :: extends"\n', text)
         self.assertIn('- Sources/Papers/Target stays as prose.\n', text)
 
     def test_kb_rename_preserves_a_registered_meeting_id(self) -> None:
