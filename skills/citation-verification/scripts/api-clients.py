@@ -14,10 +14,63 @@ API Clients for Citation Verification
 - 结果标准化
 """
 
+import re
 import time
-import requests
-from typing import Dict, List, Optional
 from abc import ABC, abstractmethod
+from itertools import islice
+from typing import Dict, Iterator, Optional
+from urllib.parse import urlsplit
+
+import requests
+
+
+_ARXIV_ID = r'([0-9]{4}\.[0-9]{4,5}|[a-z][a-z-]*/[0-9]{7})(v[1-9][0-9]*)?'
+_ARXIV_DOI = r'(?i:10\.48550/arxiv\.)'
+
+
+def _same_doi(requested, actual):
+    return isinstance(actual, str) and actual.strip().casefold() == requested.strip().casefold()
+
+
+def _arxiv_doi_id(doi):
+    match = re.fullmatch(_ARXIV_DOI + f'({_ARXIV_ID})', doi.strip()) if doi else None
+    return match[1] if match else ''
+
+
+def _merge_arxiv_ids(*ids):
+    """同一论文保留明确版本。空串表示未指定，None 表示无效或冲突。"""
+    base = version = ''
+    for value in ids:
+        if value is None or value == '':
+            continue
+        match = re.fullmatch(_ARXIV_ID, value) if isinstance(value, str) else None
+        if not match or (base and base != match[1]):
+            return None
+        if version and match[2] and version != match[2]:
+            return None
+        base, version = match[1], version or match[2] or ''
+    return base + version
+
+
+def _matches_arxiv_id(requested, actual):
+    """返回值须包含请求指定的版本，未指定时才接受任意版本。"""
+    return actual is not None and _merge_arxiv_ids(requested, actual) == actual
+
+
+def _note_id(text, allow_bare=True):
+    if not isinstance(text, str):
+        return None
+    # 英文标识符边界允许版本号紧邻中文。
+    prefix = r'(?ai:\barxiv(?:\s*[:：]\s*|\.org/(?:abs|pdf|html)/))'
+    identifier = rf'({_ARXIV_ID})(?![A-Za-z0-9_])'
+    # 先单独识别预印本 DOI，避免在其他 DOI 的后缀中匹配编号。
+    doi = re.search(r'(?a:\b)' + _ARXIV_DOI + identifier + r'(?![./-][A-Za-z0-9])', text)
+    text = re.sub(r'(?a:\b)10\.[0-9]{4,9}/[^\s,;，；。]+', ' ', text)
+    match = re.search(prefix + identifier, text) or doi
+    if not match:
+        match = (re.search(r'(?<![\w./-])' + identifier, text) if allow_bare
+                 else re.fullmatch(identifier, text.strip()))
+    return match[1] if match else None
 
 
 class RateLimiter:
@@ -98,7 +151,9 @@ class CrossRefClient(APIClient):
         try:
             data = self._retry_request(request)
             if data and 'message' in data:
-                return self._normalize_result(data['message'])
+                work = data['message']
+                if _same_doi(doi, work.get('DOI')):
+                    return self._normalize_result(work)
             return None
         except Exception as e:
             print(f"CrossRef API 错误: {e}")
@@ -211,8 +266,8 @@ class ArXivClient(APIClient):
 
         try:
             self.rate_limiter.wait_if_needed()
-            paper = request()
-            return self._normalize_result(paper)
+            data = self._normalize_result(request())
+            return data if _matches_arxiv_id(arxiv_id, data['arxiv_id']) else None
         except StopIteration:
             print(f"arXiv 论文未找到: {arxiv_id}")
             return None
@@ -260,7 +315,7 @@ class ArXivClient(APIClient):
     def _normalize_result(self, paper) -> Dict:
         """标准化 arXiv 返回结果"""
         # 提取 arXiv ID
-        arxiv_id = paper.entry_id.split('/')[-1]
+        arxiv_id = urlsplit(paper.entry_id).path.removeprefix('/abs/')
 
         return {
             'title': paper.title,
@@ -284,19 +339,7 @@ class ArXivClient(APIClient):
         Returns:
             arXiv ID,如果未找到则返回 None
         """
-        import re
-
-        # 匹配新格式: YYMM.NNNNN
-        match = re.search(r'\d{4}\.\d{4,5}', text)
-        if match:
-            return match.group()
-
-        # 匹配旧格式: arch-ive/YYMMNNN
-        match = re.search(r'[a-z-]+/\d{7}', text)
-        if match:
-            return match.group()
-
-        return None
+        return _note_id(text)
 
 
 class SemanticScholarClient(APIClient):
@@ -329,19 +372,22 @@ class SemanticScholarClient(APIClient):
         Returns:
             标准化的论文信息字典(第一个结果),如果未找到则返回 None
         """
+        return next(self._title_candidates(title, max_results), None)
+
+    def _title_candidates(self, title: str, max_results: int = 5) -> Iterator[Dict]:
+        """按相关度返回候选论文，限制分页迭代器读取的结果数。"""
         try:
             self.rate_limiter.wait_if_needed()
             results = self.sch.search_paper(title, limit=max_results)
-
-            if not results:
-                return None
-
-            # 返回第一个结果
-            paper = results[0]
-            return self._normalize_result(paper)
+            for paper in islice(results, max_results):
+                try:
+                    data = self._normalize_result(paper)
+                except (AttributeError, TypeError, KeyError, ValueError):
+                    continue
+                if isinstance(data['title'], str) and data['title'].strip():
+                    yield data
         except Exception as e:
             print(f"Semantic Scholar API 错误: {e}")
-            return None
 
     def search_by_doi(self, doi: str) -> Optional[Dict]:
         """通过 DOI 搜索论文
@@ -372,26 +418,17 @@ class SemanticScholarClient(APIClient):
 
     def _normalize_result(self, paper) -> Dict:
         """标准化 Semantic Scholar 返回结果"""
-        # 提取作者
-        authors = []
-        if paper.authors:
-            authors = [a.name for a in paper.authors]
-
-        # 提取外部 ID
-        external_ids = paper.externalIds if hasattr(paper, 'externalIds') else {}
-        doi = external_ids.get('DOI') if external_ids else None
-        arxiv_id = external_ids.get('ArXiv') if external_ids else None
-
+        external_ids = getattr(paper, 'externalIds', None) or {}
         return {
             'title': paper.title,
-            'authors': authors,
-            'year': paper.year,
-            'venue': paper.venue if hasattr(paper, 'venue') else '',
-            'paperId': paper.paperId,
-            'doi': doi,
-            'arxiv_id': arxiv_id,
-            'citationCount': paper.citationCount if hasattr(paper, 'citationCount') else 0,
-            'abstract': paper.abstract if hasattr(paper, 'abstract') else '',
+            'authors': [a.name for a in getattr(paper, 'authors', None) or []],
+            'year': getattr(paper, 'year', None),
+            'venue': getattr(paper, 'venue', ''),
+            'paperId': getattr(paper, 'paperId', None),
+            'doi': external_ids.get('DOI'),
+            'arxiv_id': external_ids.get('ArXiv'),
+            'citationCount': getattr(paper, 'citationCount', 0),
+            'abstract': getattr(paper, 'abstract', ''),
             'source': 'semantic_scholar'
         }
 
@@ -428,9 +465,9 @@ class CitationAPIManager:
         """验证引用
 
         实现 API 选择策略:
-        1. DOI 优先 → CrossRef
-        2. arXiv ID → arXiv
-        3. 标题搜索 → Semantic Scholar
+        1. DOI 优先 → CrossRef，预印本 DOI 与指定的 arXiv 编号或版本冲突时拒绝
+        2. arXiv ID → arXiv，回退时仍需匹配普通 DOI
+        3. 标题搜索 → Semantic Scholar，核对标题（忽略大小写和空白差异）及已有标识符
 
         Args:
             citation_info: 引用信息字典,可能包含 doi, arxiv_id, title, authors 等字段
@@ -441,28 +478,44 @@ class CitationAPIManager:
             - api_source: 验证来源 ('crossref', 'arxiv', 'semantic_scholar')
             - api_data: API 返回的标准化数据
         """
-        # 策略 1: DOI 优先
-        if 'doi' in citation_info and self.crossref:
-            data = self.crossref.search_by_doi(citation_info['doi'])
+        doi = citation_info.get('doi')
+        explicit = citation_info.get('arxiv_id')
+        if any(v is not None and not isinstance(v, str) for v in (doi, explicit)):
+            return False, None, None
+        doi, explicit = (doi or '').strip(), (explicit or '').strip()
+        doi_id = _arxiv_doi_id(doi)
+        note_id = _note_id(citation_info.get('note'), allow_bare=not (explicit or doi_id))
+        arxiv_id = _merge_arxiv_ids(explicit, doi_id, note_id)
+        if arxiv_id is None:
+            return False, None, None
+
+        # 不带版本的预印本 DOI 不能证明指定版本存在。
+        if doi and self.crossref and (not doi_id or doi_id == arxiv_id):
+            data = self.crossref.search_by_doi(doi)
             if data:
                 return True, 'crossref', data
 
-        # 策略 2: arXiv ID
-        arxiv_id = citation_info.get('arxiv_id')
-        if not arxiv_id and 'note' in citation_info:
-            # 尝试从 note 字段提取 arXiv ID
-            arxiv_id = ArXivClient.extract_arxiv_id(citation_info['note'])
+        def matches_ids(data):
+            actual = data.get('doi')
+            if actual is not None and not isinstance(actual, str):
+                return False
+            if doi and not doi_id and not _same_doi(doi, actual):
+                return False
+            # 预印本可以另有期刊 DOI，按 arXiv 编号及版本核对。
+            result = _merge_arxiv_ids(data.get('arxiv_id'), _arxiv_doi_id(actual))
+            return _matches_arxiv_id(arxiv_id, result)
 
         if arxiv_id and self.arxiv:
             data = self.arxiv.search_by_id(arxiv_id)
-            if data:
+            if data and matches_ids(data):
                 return True, 'arxiv', data
 
-        # 策略 3: 通用搜索 (Semantic Scholar)
-        if 'title' in citation_info and self.semantic_scholar:
-            data = self.semantic_scholar.search_by_title(citation_info['title'])
-            if data:
-                return True, 'semantic_scholar', data
+        title = citation_info.get('title')
+        if isinstance(title, str) and title.strip() and self.semantic_scholar:
+            expected = title.casefold().split()
+            for data in self.semantic_scholar._title_candidates(title.strip()):
+                if data['title'].casefold().split() == expected and matches_ids(data):
+                    return True, 'semantic_scholar', data
 
         return False, None, None
 
