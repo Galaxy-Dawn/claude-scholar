@@ -13,7 +13,11 @@ if str(SCRIPT_DIR) not in sys.path:
 
 import kb_common as common  # type: ignore
 
-INDEX_LINK_RE = re.compile(r'\[\[([^\]|#]+)')
+INDEX_LINK_RE = re.compile(r'\[\[([^\[\]\r\n]+)\]\]')
+
+
+def link_target(raw: str) -> str:
+    return raw.replace(r'\|', '|').split('|', 1)[0].split('#', 1)[0].strip()
 
 
 def parse_args() -> argparse.Namespace:
@@ -30,7 +34,7 @@ def main() -> None:
     rows = common.parse_registry_md(common.registry_path(binding.project_root))
     index_path = binding.project_root / '02-Index.md'
     index_text = common.read_text(index_path)
-    index_links = {match.strip() for match in INDEX_LINK_RE.findall(index_text)}
+    index_links = {link_target(match) for match in INDEX_LINK_RE.findall(index_text)}
 
     missing: list[str] = []
     for section in ['Sources', 'Knowledge', 'Experiments', 'Results', 'Writing', 'Maps']:
@@ -40,9 +44,12 @@ def main() -> None:
             path = row.get('Path', '').strip()
             if not path.startswith('[['):
                 continue
-            target = path[2:-2]
-            if target not in index_links:
-                missing.append(target)
+            target = link_target(path[2:-2])
+            if target in index_links:
+                continue
+            if not target.endswith('.canvas') and f'{target}.md' in index_links:
+                continue
+            missing.append(target)
 
     payload = {
         'project_id': binding.project_id,
