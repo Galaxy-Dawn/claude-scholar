@@ -13,9 +13,6 @@ const fs = require('fs');
 // Import shared utility library
 const common = require('./hook-common');
 
-// Import package manager detection
-const { getPackageManager, getSelectionPrompt } = require('../scripts/lib/package-manager');
-
 // Read stdin input
 let input = {};
 try {
@@ -94,8 +91,9 @@ if (binding.bound) {
   output += '  - Suggested command: /kb-init\n\n';
 }
 
-// Package manager detection
+// Minimal installs copy hooks without the optional scripts/lib helpers.
 try {
+  const { getPackageManager } = require('../scripts/lib/package-manager');
   const pm = getPackageManager();
   output += `📦 Package manager: ${pm.name} (${pm.source})\n`;
 
