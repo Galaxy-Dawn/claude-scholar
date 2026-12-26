@@ -88,7 +88,7 @@ def parse_arguments():
     parser.add_argument(
         '--check-latex',
         action='store_true',
-        help='检查 LaTeX 引用一致性(需要提供 .tex 文件)'
+        help='检查同目录同名 .tex 和 .bib 文件中的引用，指定其中任一文件即可'
     )
 
     parser.add_argument(
@@ -127,9 +127,15 @@ def parse_arguments():
 
 def load_bibtex(file_path: str) -> List[Dict]:
     """加载 BibTeX 文件"""
+    class CitationParser(BibTexParser):
+        def _add_entry(self, entry_type, entry_id, fields):
+            # 在 bibtexparser 1.x 展开字段中的字符串之前，按条目决定是否放行扩展类型。
+            self.ignore_nonstandard_types = entry_type.lower() not in ('online', 'dataset')
+            super()._add_entry(entry_type, entry_id, fields)
+
     try:
         with open(file_path, 'r', encoding='utf-8') as f:
-            parser = BibTexParser(common_strings=True)
+            parser = CitationParser(common_strings=True)
             bib_database = bibtexparser.load(f, parser)
             return bib_database.entries
     except FileNotFoundError:
@@ -623,26 +629,40 @@ def main():
     """主函数"""
     args = parse_arguments()
 
-    # 加载 BibTeX 文件
-    print(f"正在加载 BibTeX 文件: {args.input_file}")
-    entries = load_bibtex(args.input_file)
+    bib_file = Path(args.input_file)
+    if args.check_latex:
+        if bib_file.suffix.lower() == '.tex':
+            tex_file = bib_file
+            bib_file = tex_file.with_suffix('.bib')
+        elif bib_file.suffix.lower() == '.bib':
+            tex_file = bib_file.with_suffix('.tex')
+        else:
+            print("错误: --check-latex 需要 .tex 或 .bib 文件", file=sys.stderr)
+            return 1
+    elif bib_file.suffix.lower() == '.tex':
+        print("错误: 检查 .tex 文件时请使用 --check-latex", file=sys.stderr)
+        return 1
+
+    print(f"正在加载 BibTeX 文件: {bib_file}")
+    entries = load_bibtex(str(bib_file))
     print(f"找到 {len(entries)} 个引用条目")
 
-    # LaTeX 一致性检查
     if args.check_latex:
-        tex_file = args.input_file.replace('.bib', '.tex')
-        if Path(tex_file).exists():
-            print(f"\n正在检查 LaTeX 引用一致性: {tex_file}")
-            tex_keys = extract_latex_citations(tex_file)
-            bib_keys = [e['ID'] for e in entries]
-            consistency = check_citation_consistency(tex_keys, bib_keys)
+        print(f"\n正在检查 LaTeX 引用一致性: {tex_file}")
+        tex_keys = extract_latex_citations(str(tex_file))
+        bib_keys = [e['ID'] for e in entries]
+        consistency = check_citation_consistency(tex_keys, bib_keys)
 
-            if consistency['undefined']:
-                print(f"⚠️  未定义的引用 ({len(consistency['undefined'])}): {', '.join(consistency['undefined'])}")
-            if consistency['unused']:
-                print(f"⚠️  未使用的引用 ({len(consistency['unused'])}): {', '.join(consistency['unused'])}")
-            if not consistency['undefined'] and not consistency['unused']:
-                print("✅ LaTeX 引用与 BibTeX 完全一致")
+        if consistency['undefined']:
+            print(f"⚠️  未定义的引用 ({len(consistency['undefined'])}): {', '.join(consistency['undefined'])}")
+        if consistency['unused']:
+            print(f"⚠️  未使用的引用 ({len(consistency['unused'])}): {', '.join(consistency['unused'])}")
+        if entries and not consistency['undefined'] and not consistency['unused']:
+            print("✅ LaTeX 引用与 BibTeX 完全一致")
+
+    if not entries:
+        print(f"错误: {bib_file} 中没有可验证的 BibTeX 条目", file=sys.stderr)
+        return 1
 
     # 验证每个引用
     print("\n开始验证引用...")
