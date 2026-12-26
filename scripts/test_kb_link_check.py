@@ -54,6 +54,11 @@ class LinkCheckTest(unittest.TestCase):
         )
         self.assertEqual(self.broken_links(body), [])
 
+    def test_wrong_attachment_directory_cannot_match_a_unique_filename(self):
+        self.write("Results/figures/chart.png", "png")
+        body = "![[chart.png]] ![[Results/figures/chart.png]] ![[Missing/figures/chart.png]]"
+        self.assertEqual(self.broken_links(body), ["Missing/figures/chart.png"])
+
     def test_duplicate_attachment_names_require_a_path(self):
         self.write("Results/figures/run.png", "png")
         self.write("Sources/Docs/run.png", "png")

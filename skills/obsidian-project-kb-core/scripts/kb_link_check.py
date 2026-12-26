@@ -72,7 +72,7 @@ def main() -> None:
             # An explicit note like plot.png.md must not resolve to plot.png.
             files = None if explicit_note else attachments.get(basename)
             if files:
-                if target in files or len(files) == 1:
+                if target in files or ('/' not in target and len(files) == 1):
                     continue
             elif note_counts.get(basename) == 1:
                 continue
