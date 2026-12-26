@@ -770,6 +770,33 @@ class GranolaIngestTest(unittest.TestCase):
         self.assertTrue(self.note.is_file())
         self.assertFalse(archived.exists())
 
+    def test_archive_reserves_history_with_explicit_md_extension(self) -> None:
+        note = self.ingest()['note']
+        args = ('note-lifecycle', '--mode', 'archive', '--note', note)
+        archived = self.root / json.loads(self.kb(*args).stdout)['to']
+        archived.unlink()
+        self.ingest(meeting_id=SECOND_ID)
+        path = archived.relative_to(self.root).as_posix()
+        registry = self.registry.read_text(encoding='utf-8')
+        registry = registry.replace(f"[[{path.removesuffix('.md')}]]", f'[[{path}]]')
+        self.registry.write_text(registry, encoding='utf-8')
+        result = self.run_cli(KB_HELPER, *args, check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('archive destination', result.stderr)
+        self.assertEqual(self.registry.read_text(encoding='utf-8'), registry)
+        self.assertFalse(archived.exists())
+
+    def test_archive_reason_cannot_split_a_registry_row(self) -> None:
+        note = self.ingest()['note']
+        args = ('note-lifecycle', '--mode', 'archive', '--note', note)
+        archived = self.root / json.loads(self.kb(*args, '--reason', 'A | B').stdout)['to']
+        archived.unlink()
+        self.ingest(meeting_id=SECOND_ID)
+        result = self.run_cli(KB_HELPER, *args, check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('archive destination', result.stderr)
+        self.assertFalse(archived.exists())
+
     def test_archive_refuses_a_directory_at_the_destination(self) -> None:
         note = self.ingest()['note']
         target = self.root / 'Archive' / note
