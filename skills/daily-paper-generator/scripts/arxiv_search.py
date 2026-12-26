@@ -13,8 +13,8 @@ from __future__ import annotations
 import argparse
 import json
 import re
-from datetime import datetime, timedelta
-from typing import Dict, List, Optional
+from datetime import date, datetime, timedelta, timezone
+from typing import Dict, List, Optional, Tuple
 from urllib.parse import quote_plus
 from urllib.request import urlopen
 
@@ -32,12 +32,14 @@ def _safe_parse_date(value: str) -> Optional[datetime]:
     return None
 
 
-def _in_time_window(date_text: str, months: int) -> bool:
-    parsed = _safe_parse_date(date_text)
-    if parsed is None:
-        return True
-    cutoff = datetime.now() - timedelta(days=months * 30)
-    return parsed >= cutoff
+def _utc_today() -> date:
+    # feedparser normalizes published_parsed to UTC.
+    return datetime.now(timezone.utc).date()
+
+
+def _date_window(months: int, today: Optional[date]) -> Tuple[date, date]:
+    end = today or _utc_today()
+    return end - timedelta(days=months * 30), end
 
 
 def _token_match(text: str, query: str) -> bool:
@@ -53,6 +55,8 @@ def search_arxiv(
     max_results: int = 50,
     categories: Optional[List[str]] = None,
     months: int = 3,
+    *,
+    today: Optional[date] = None,
 ) -> List[Dict]:
     base_url = "https://export.arxiv.org/api/query?"
 
@@ -66,12 +70,13 @@ def search_arxiv(
     url = base_url + search_query + params
 
     print(f"[arXiv] searching: {url}")
+    start_date, end_date = _date_window(months, today)
     feed = feedparser.parse(url)
     papers: List[Dict] = []
 
     for entry in feed.entries:
         published = datetime(*entry.published_parsed[:6])
-        if not _in_time_window(published.strftime("%Y-%m-%d"), months):
+        if not start_date <= published.date() <= end_date:
             continue
 
         authors = [author.name for author in entry.authors] if getattr(entry, "authors", None) else []
@@ -101,16 +106,16 @@ def search_arxiv(
     return papers
 
 
-def search_biorxiv(query: str, max_results: int = 50, months: int = 3) -> List[Dict]:
-    end_date = datetime.now().date()
-    start_date = (datetime.now() - timedelta(days=months * 30)).date()
+def search_biorxiv(
+    query: str, max_results: int = 50, months: int = 3, *, today: Optional[date] = None
+) -> List[Dict]:
+    start_date, end_date = _date_window(months, today)
 
     cursor = 0
     page_size = 100
     papers: List[Dict] = []
 
-    # bioRxiv API may reject future date ranges in environments with shifted system dates.
-    # Probe and step back by year until the API accepts the interval.
+    # Retry unavailable ranges only while they overlap the requested dates.
     shift_days = 0
     while True:
         probe_start = start_date - timedelta(days=shift_days)
@@ -127,14 +132,14 @@ def search_biorxiv(query: str, max_results: int = 50, months: int = 3) -> List[D
         if status != "not available at this time":
             break
         shift_days += 365
-        if shift_days > 365 * 8:
-            print("[bioRxiv] API unavailable for probed date ranges.")
+        if shift_days > min(365 * 8, (end_date - start_date).days):
+            print("[bioRxiv] API unavailable for the requested date range.")
             return []
 
     if shift_days:
         print(
-            "[bioRxiv] adjusted date window for API availability: "
-            f"{probe_start.isoformat()} to {probe_end.isoformat()}"
+            f"[bioRxiv] API accepted {probe_start} to {probe_end}. "
+            f"Keeping only papers dated {start_date} to {end_date}."
         )
 
     while len(papers) < max_results:
@@ -160,7 +165,12 @@ def search_biorxiv(query: str, max_results: int = 50, months: int = 3) -> List[D
                 continue
 
             published = item.get("date", "")
-            if not _in_time_window(published, months):
+            parsed = _safe_parse_date(published)
+            if parsed is None:
+                # An undated result from a shifted range may predate the request.
+                if shift_days:
+                    continue
+            elif not start_date <= parsed.date() <= end_date:
                 continue
 
             author_text = item.get("authors", "")
@@ -213,10 +223,13 @@ def search_papers(
     if source == "biorxiv":
         return search_biorxiv(query=query, max_results=max_results, months=months)
 
-    # both
+    # Use the same UTC day even if the first request spans midnight.
+    today = _utc_today()
     per_source = max(10, max_results)
-    arxiv = search_arxiv(query=query, max_results=per_source, categories=categories, months=months)
-    biorxiv = search_biorxiv(query=query, max_results=per_source, months=months)
+    arxiv = search_arxiv(
+        query=query, max_results=per_source, categories=categories, months=months, today=today
+    )
+    biorxiv = search_biorxiv(query=query, max_results=per_source, months=months, today=today)
 
     merged = arxiv + biorxiv
     merged.sort(key=lambda x: x.get("published", ""), reverse=True)
@@ -248,7 +261,10 @@ def main() -> None:
         default=["cs.CV", "cs.LG", "cs.AI", "q-bio.NC"],
         help="arXiv categories (used only when source includes arxiv)",
     )
-    parser.add_argument("--months", "-m", type=int, default=3, help="only keep papers from last N months")
+    parser.add_argument(
+        "--months", "-m", type=int, default=3,
+        help="only keep papers from 30 x N days ago through today (UTC, both dates included)",
+    )
     parser.add_argument("--output", "-o", type=str, help="output JSON path")
 
     args = parser.parse_args()
