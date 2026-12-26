@@ -65,6 +65,17 @@ class LinkCheckTest(unittest.TestCase):
         self.write("Sources/Docs/run.png.md", "# About the figure")
         self.assertEqual(self.broken_links("![[run.png]]\n[[Sources/Docs/run.png.md]]"), [])
 
+    def test_explicit_note_suffix_does_not_match_an_attachment(self):
+        self.write("Results/plot.png", "png")
+        body = r"[[Results/plot.png.md#Caption\|Notes]] [[plot.png.canvas]]"
+        self.assertEqual(self.broken_links(body), ["Results/plot.png", "plot.png"])
+
+    def test_duplicate_attachments_do_not_hide_a_unique_explicit_note(self):
+        self.write("Results/chart.png", "png")
+        self.write("Sources/Docs/chart.png", "png")
+        self.write("Knowledge/chart.png.md", "# Chart\n")
+        self.assertEqual(self.broken_links("[[chart.png.md|Notes]]"), [])
+
     def test_backslash_without_an_alias_is_not_stripped(self):
         self.assertEqual(self.broken_links("[[Foo\\]]"), ["Foo\\"])
 
