@@ -274,6 +274,7 @@ def collect_notes(folder: Path, folder_name: str, vault_root: Path, limit: int) 
     for path in sorted(folder.glob("*.md"))[:limit]:
         text = path.read_text(encoding="utf-8")
         frontmatter = parse_frontmatter(text)
+        linked_papers = frontmatter.get("linked_papers", [])
         body = body_without_frontmatter(text)
         title = str(frontmatter.get("title") or path.stem.replace("-", " "))
         notes.append(
@@ -292,8 +293,8 @@ def collect_notes(folder: Path, folder_name: str, vault_root: Path, limit: int) 
                     list(frontmatter.get("paper_relationships", []))
                 ),
                 linked_papers=tuple(
-                    normalize_note_target(v) for v in frontmatter.get("linked_papers", [])
-                ),
+                    normalize_note_target(v) for v in linked_papers if v.strip()
+                ) if isinstance(linked_papers, list) else (),
                 claim_refs=parse_plain_labels(
                     list(frontmatter.get("argument_claims", []))
                     + list(frontmatter.get("linked_claims", []))
@@ -321,6 +322,8 @@ def collect_notes(folder: Path, folder_name: str, vault_root: Path, limit: int) 
 
 
 def looks_like_literature_knowledge(note: NoteRecord) -> bool:
+    if note.linked_papers and note.canvas_visibility != "hidden":
+        return True
     key = note.note_relpath.lower()
     if any(token in key for token in ("literature", "paper", "method", "survey", "gap", "related")):
         return True
@@ -476,19 +479,22 @@ def render_canvas(project_title: str, papers: list[NoteRecord], knowledge: list[
         grouped_papers.setdefault(note.subfield or "other", []).append(note)
 
     active_groups = [key for key in SUBFIELD_ORDER if grouped_papers.get(key)]
+    active_groups += [key for key in grouped_papers if key not in SUBFIELD_ORDER]
     if not active_groups:
         active_groups = ["other"]
         grouped_papers["other"] = list(papers)
 
-    group_layout_meta: list[tuple[str, int, int, int, int]] = []
+    group_y = paper_y
+    row_height = 0
     for idx, subfield in enumerate(active_groups):
         notes_in_group = grouped_papers[subfield]
         group_width, group_height = compute_group_dimensions(len(notes_in_group), 2)
         col = idx % SUBFIELD_COLUMNS
-        row = idx // SUBFIELD_COLUMNS
+        if col == 0 and idx:
+            group_y += row_height + GROUP_Y_GAP
+            row_height = 0
+        row_height = max(row_height, group_height)
         group_x = -40 + col * (group_width + GROUP_X_GAP)
-        group_y = paper_y + row * (group_height + GROUP_Y_GAP)
-        group_layout_meta.append((subfield, group_x, group_y, group_width, group_height))
         nodes.append(
             group_node(
                 f"paper-group-{subfield}",
@@ -506,6 +512,7 @@ def render_canvas(project_title: str, papers: list[NoteRecord], knowledge: list[
             node = file_node(note, x, y, SUBFIELD_COLORS.get(subfield, "2"))
             nodes.append(node)
             node_lookup[note.note_relpath[:-3]] = node["id"]
+            node_lookup[f"Sources/{note.note_relpath[:-3]}"] = node["id"]
 
     seen_edges: set[tuple[str, str, str]] = set()
     for note in papers:
