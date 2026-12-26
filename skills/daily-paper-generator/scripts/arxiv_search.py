@@ -41,9 +41,9 @@ def _in_time_window(date_text: str, months: int) -> bool:
 
 
 def _token_match(text: str, query: str) -> bool:
-    query_tokens = [t.lower() for t in re.split(r"\s+", query.strip()) if t.strip()]
+    query_tokens = [t.lower() for t in query.split() if t != "+"]
     if not query_tokens:
-        return True
+        return not query.strip()
     hay = text.lower()
     return all(tok in hay for tok in query_tokens)
 
@@ -120,9 +120,8 @@ def search_biorxiv(query: str, max_results: int = 50, months: int = 3) -> List[D
         )
         with urlopen(f"{window_url}/0", timeout=30) as response:
             probe_payload = json.loads(response.read().decode("utf-8"))
-        status = (
-            probe_payload.get("messages", [{}])[0].get("status", "").strip().lower()
-        )
+        message = (probe_payload.get("messages") or [{}])[0]
+        status = message.get("status", "").strip().lower()
         if status != "not available at this time":
             break
         shift_days += 365
@@ -137,11 +136,18 @@ def search_biorxiv(query: str, max_results: int = 50, months: int = 3) -> List[D
         )
 
     # The successful probe already contains the first page of results.
+    seen_versions = set()
+    previous_page = None
     payload = probe_payload
     while len(papers) < max_results:
-        collection = payload.get("collection", [])
-        if not collection:
+        message = (payload.get("messages") or [{}])[0]
+        # A replay of an earlier page must not contribute duplicate papers.
+        if message.get("cursor") is not None and str(message["cursor"]) != str(cursor):
             break
+        collection = payload.get("collection", [])
+        if not collection or (message.get("cursor") is None and collection == previous_page):
+            break
+        previous_page = collection
 
         for item in collection:
             title = item.get("title", "").strip()
@@ -161,6 +167,9 @@ def search_biorxiv(query: str, max_results: int = 50, months: int = 3) -> List[D
             doi = item.get("doi", "").strip()
             version = str(item.get("version", "1")).strip() or "1"
             if doi:
+                if (doi, version) in seen_versions:
+                    continue
+                seen_versions.add((doi, version))
                 link = f"https://www.biorxiv.org/content/{doi}v{version}"
             else:
                 link = item.get("url", "")
@@ -188,8 +197,8 @@ def search_biorxiv(query: str, max_results: int = 50, months: int = 3) -> List[D
             break
         cursor += len(collection)
         try:
-            total = int(payload["messages"][0]["total"])
-        except (KeyError, IndexError, TypeError, ValueError):
+            total = int(message["total"])
+        except (KeyError, TypeError, ValueError):
             # Without a total, only a full details page suggests more records.
             if len(collection) < 30:
                 break

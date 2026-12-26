@@ -48,6 +48,45 @@ class BiorxivSearchTest(unittest.TestCase):
         self.assertEqual(results[0]["first_author"], "Rivera, A. B.")
         self.assertEqual(cursors, [0])
 
+    def test_replayed_cursor_does_not_repeat_results(self):
+        page = {
+            "messages": [{"status": "ok", "cursor": "0", "total": 2}],
+            "collection": [{"title": "Ranking models", "doi": "10.1/test"}],
+        }
+        replies = [io.BytesIO(json.dumps(page).encode()) for _ in range(2)]
+        with patch.object(search, "urlopen", side_effect=replies), redirect_stdout(io.StringIO()):
+            results = search.search_biorxiv("ranking")
+        self.assertEqual([paper["doi"] for paper in results], ["10.1/test"])
+
+    def test_empty_messages_still_processes_the_collection(self):
+        page = {"messages": [], "collection": [{"title": "Ranking models"}]}
+        reply = io.BytesIO(json.dumps(page).encode())
+        with patch.object(search, "urlopen", return_value=reply), redirect_stdout(io.StringIO()):
+            results = search.search_biorxiv("ranking")
+        self.assertEqual([paper["title"] for paper in results], ["Ranking models"])
+
+    def test_keyword_separator_does_not_change_literal_pluses(self):
+        self.assertTrue(search._token_match("Ranking models", "ranking + models"))
+        self.assertFalse(search._token_match("Ranking models", "ranking + images"))
+        self.assertFalse(search._token_match("C library", "C++ library"))
+
+    def test_repeated_full_page_without_metadata_stops(self):
+        page = {"collection": [{"doi": str(i), "title": "Other"} for i in range(30)]}
+        replies = [io.BytesIO(json.dumps(page).encode()) for _ in range(2)]
+        with patch.object(search, "urlopen", side_effect=replies), redirect_stdout(io.StringIO()):
+            self.assertEqual(search.search_biorxiv("ranking"), [])
+
+    def test_overlapping_pages_count_each_version_once(self):
+        item = {"title": "Ranking models", "doi": "10.1101/123", "version": "1"}
+        records = [{"title": "Other"}] * 29 + [item, item, dict(item, version="2")]
+        results, cursors = self.search_pages(records, limit=2)
+        self.assertEqual(cursors, [0, 30])
+        self.assertEqual([p["link"][-2:] for p in results], ["v1", "v2"])
+
+    def test_separators_alone_do_not_match_every_paper(self):
+        self.assertFalse(search._token_match("Ranking models", "+ +"))
+        self.assertTrue(search._token_match("Ranking models", ""))
+
     def test_no_results(self):
         self.assertEqual(self.search_pages([]), ([], [0]))
 
