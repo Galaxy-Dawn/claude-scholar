@@ -85,6 +85,30 @@ class CrossRefVerificationTest(unittest.TestCase):
         entry['author'] = '{Research and Education}'
         self.assertEqual(module.calculate_match_score(entry, work, 0.85), 0.0)
 
+    def test_year_alone_cannot_verify_a_paper(self):
+        module = load()
+        work = {'DOI': ENTRY['doi'], 'issued': {'date-parts': [[2015]]}}
+        response = types.SimpleNamespace(status_code=200, json=lambda: {'message': work})
+        with patch.object(module.requests, 'get', return_value=response), patch.object(
+            module, 'verify_with_semantic_scholar', return_value=None
+        ) as fallback:
+            result = module.verify_citation(ENTRY, ARGS)
+        self.assertNotEqual(result.status, 'verified')
+        fallback.assert_called_once()
+
+    def test_crossref_needs_a_field_in_common_besides_the_year(self):
+        module = load()
+        book = dict(ENTRYTYPE='book', ID='manual', title='Manual', publisher='Press',
+                    year='2015', doi=ENTRY['doi'])
+        work = {'author': [{'name': 'Unrelated'}], 'issued': {'date-parts': [[2015]]}}
+        response = types.SimpleNamespace(status_code=200, json=lambda: {'message': work})
+        with patch.object(module.requests, 'get', return_value=response), patch.object(
+            module, 'verify_with_semantic_scholar', return_value=None
+        ) as fallback:
+            result = module.verify_citation(book, ARGS)
+        self.assertNotEqual(result.status, 'verified')
+        fallback.assert_called_once()
+
     def test_empty_work_falls_through_to_other_sources(self):
         module = load()
         work = {'DOI': ENTRY['doi'], 'title': [''], 'issued': {'date-parts': [[None]]}}

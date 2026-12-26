@@ -258,6 +258,9 @@ def normalize_crossref_work(work: Dict) -> Dict:
             authors.append(name)
     if authors:
         data['authors'] = authors
+    # A matching year alone would otherwise receive a perfect normalized score.
+    if not data:
+        return {}
     for key in ('issued', 'published'):
         parts = (work.get(key) or {}).get('date-parts')
         if parts and parts[0] and parts[0][0]:
@@ -328,7 +331,10 @@ def verify_existence(entry: Dict) -> Tuple[bool, Optional[str], Optional[Dict]]:
     # 策略 1: DOI 优先
     if 'doi' in entry:
         data = verify_with_crossref(entry['doi'])
-        if data:
+        if data and (
+            (entry.get('title') and data.get('title'))
+            or (entry.get('author') and data.get('authors'))
+        ):
             return True, 'crossref', data
 
     # 策略 2: arXiv ID
