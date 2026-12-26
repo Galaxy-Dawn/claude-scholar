@@ -28,6 +28,8 @@
 
 ## 脚本说明
 
+两个脚本读取 `.bib` 时，除 bibtexparser 的标准类型外，仅额外保留 `@online` 和 `@dataset`。共享字段 `@xdata`、样式配置 `@CONTROL` 和 `@IEEEtranBSTCTL` 均不计入文献。脚本不展开继承字段。
+
 ### verify-citations.py
 
 完整的引用验证脚本，包含：
@@ -36,6 +38,8 @@
 - 报告生成
 
 **用途**: 参考实现，了解完整的验证逻辑
+
+使用 `python verify-citations.py paper.tex --check-latex --format-only` 可离线比对同目录的 `paper.tex` 和 `paper.bib`。也可传入 `paper.bib`。脚本按文件名配对，不解析文稿中的文献库路径。缺少配对文件或未读到任何文献条目时会报错退出。
 
 ### api-clients.py
 
