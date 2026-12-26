@@ -1042,3 +1042,56 @@ def replace_wikilinks(content: str, old_rel: str, new_rel: str | None = None) ->
         return f'[[{replaced}]]'
 
     return re.sub(r'\[\[([^\]]+)\]\]', repl, content)
+
+
+_PAPER_REFERENCE_LIST = re.compile(
+    r'^(related_papers|linked_knowledge|paper_relationships|linked_papers):[ \t]*(?:#.*)?$'
+)
+_LIST_ITEM = re.compile(
+    r"""^([ \t]*-[ \t]+)("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^"'\s].*?)((?:[ \t]+#.*)?[ \t]*)$"""
+)
+
+
+def replace_paper_references(content: str, old_rel: str, new_rel: str) -> str:
+    """Follow moved notes in the literature workflow's frontmatter lists."""
+    opener = re.match(r'\ufeff?---\n', content)
+    if not opener:
+        return content
+    start = opener.end()
+    end = re.search(r'^---[ \t]*$', content[start:], re.MULTILINE)
+    if not end:
+        return content
+    lines = content[start:start + end.start()].split('\n')
+    old_target = old_rel.removesuffix('.md')
+    new_target = new_rel.removesuffix('.md')
+    targets = {old_target: new_target}
+    # The canvas also uses Papers/... for files in Sources/Papers/.
+    if old_target.startswith('Sources/Papers/'):
+        short = new_target.removeprefix('Sources/') if new_target.startswith('Sources/Papers/') else new_target
+        targets[old_target.removeprefix('Sources/')] = short
+    in_references = False
+    for i, line in enumerate(lines):
+        if not line.strip() or line.lstrip().startswith('#'):
+            continue
+        item = _LIST_ITEM.fullmatch(line)
+        if not item:
+            in_references = bool(_PAPER_REFERENCE_LIST.fullmatch(line))
+            continue
+        if not in_references:
+            continue
+        value = _frontmatter_scalar(item[2])
+        if not value:
+            continue
+        target = value.partition('::')[0].strip()
+        replacement = targets.get(target.removeprefix('./').removesuffix('.md'))
+        if replacement is None:
+            continue
+        prefix = './' if target.startswith('./') else ''
+        extension = '.md' if target.endswith('.md') else ''
+        updated = value.replace(target, prefix + replacement + extension, 1)
+        if item[2].startswith("'") and '\n' not in updated:
+            updated = "'" + updated.replace("'", "''") + "'"
+        elif item[2].startswith('"') or not re.fullmatch(r'[\w./][\w./ -]*', updated):
+            updated = json.dumps(updated, ensure_ascii=False)
+        lines[i] = item[1] + updated + item[3]
+    return content[:start] + '\n'.join(lines) + content[start + end.start():]
