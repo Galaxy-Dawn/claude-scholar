@@ -274,6 +274,7 @@ def collect_notes(folder: Path, folder_name: str, vault_root: Path, limit: int) 
     for path in sorted(folder.glob("*.md"))[:limit]:
         text = path.read_text(encoding="utf-8")
         frontmatter = parse_frontmatter(text)
+        linked_papers = frontmatter.get("linked_papers", [])
         body = body_without_frontmatter(text)
         title = str(frontmatter.get("title") or path.stem.replace("-", " "))
         notes.append(
@@ -292,8 +293,8 @@ def collect_notes(folder: Path, folder_name: str, vault_root: Path, limit: int) 
                     list(frontmatter.get("paper_relationships", []))
                 ),
                 linked_papers=tuple(
-                    normalize_note_target(v) for v in frontmatter.get("linked_papers", [])
-                ),
+                    normalize_note_target(v) for v in linked_papers if v.strip()
+                ) if isinstance(linked_papers, list) else (),
                 claim_refs=parse_plain_labels(
                     list(frontmatter.get("argument_claims", []))
                     + list(frontmatter.get("linked_claims", []))
@@ -321,7 +322,7 @@ def collect_notes(folder: Path, folder_name: str, vault_root: Path, limit: int) 
 
 
 def looks_like_literature_knowledge(note: NoteRecord) -> bool:
-    if note.linked_papers:
+    if note.linked_papers and note.canvas_visibility != "hidden":
         return True
     key = note.note_relpath.lower()
     if any(token in key for token in ("literature", "paper", "method", "survey", "gap", "related")):

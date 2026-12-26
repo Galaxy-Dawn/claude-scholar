@@ -94,6 +94,21 @@ class CanvasOutputTest(unittest.TestCase):
             [(e["fromNode"], e["toNode"], e["label"]) for e in canvas["edges"]],
         )
 
+    def test_empty_or_hidden_links_do_not_displace_a_survey(self):
+        knowledge = self.project / "Knowledge"
+        for i in range(18):
+            (knowledge / f"empty-{i}.md").write_text("---\nlinked_papers: []\n---\n", encoding="utf-8")
+        (knowledge / "private.md").write_text(
+            "---\ncanvas_visibility: hidden\nlinked_papers:\n  - Sources/Papers/example\n---\n",
+            encoding="utf-8",
+        )
+        survey = knowledge / "zz-survey.md"
+        survey.write_text("# Survey\n", encoding="utf-8")
+        canvas = json.loads(self.build().read_text(encoding="utf-8"))
+        files = [n["file"] for n in canvas["nodes"] if n["type"] == "file"]
+        self.assertIn(survey.relative_to(self.vault).as_posix(), files)
+        self.assertFalse(any("/Knowledge/empty-" in f or f.endswith("/private.md") for f in files))
+
     def test_knowledge_note_can_link_to_a_paper_through_frontmatter_alone(self):
         note = self.project / "Knowledge/overview.md"
         note.write_text('---\nlinked_papers:\n  - "Sources/Papers/example.md"\n---\n# Overview\n', encoding="utf-8")
