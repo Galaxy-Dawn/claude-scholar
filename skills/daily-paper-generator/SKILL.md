@@ -78,6 +78,9 @@ Notes:
 - `--source arxiv`: arXiv only
 - `--source biorxiv`: bioRxiv only
 - `--source both`: merge both sources and sort by date
+- `--months N`: include dates from 30 × N days ago through today (UTC), including both endpoints.
+  Use arXiv timestamps in UTC and bioRxiv dates as supplied. A bioRxiv retry cannot extend the requested range.
+  Records without a usable bioRxiv date are retained only when the API accepts the original range.
 
 ### Step 3: Top 10 candidate selection (per field)
 
