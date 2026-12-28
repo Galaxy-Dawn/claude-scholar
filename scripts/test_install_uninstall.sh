@@ -307,6 +307,32 @@ test_reinstall_keeps_owned_files_owned() {
   pass "reinstall preserves ownership of previously installed files"
 }
 
+test_reinstall_keeps_settings_ownership() {
+  local home
+  home="$(make_home)"
+  run_setup "$home"
+  run_setup "$home"
+  run_uninstall "$home"
+
+  test ! -f "$home/.claude/settings.json"
+
+  home="$(make_home)"
+  mkdir -p "$home/.claude"
+  printf '%s\n' '{"model": "opus", "mcpServers": {"zotero": {"command": "custom-zotero"}}}' > "$home/.claude/settings.json"
+  run_setup "$home"
+  run_setup "$home"
+  run_uninstall "$home"
+
+  python3 - "$home/.claude/settings.json" <<'PY'
+import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["model"] == "opus", data
+assert data["mcpServers"] == {"zotero": {"command": "custom-zotero"}}, data["mcpServers"]
+assert "enabledPlugins" not in data, data
+PY
+  pass "reinstall preserves ownership of settings entries"
+}
+
 test_legacy_install_upgrade_adopts_existing_files() {
   local home
   home="$(make_home)"
@@ -414,6 +440,7 @@ main() {
   test_state_records_direct_claude_targets
   test_identical_preexisting_file_is_not_owned
   test_reinstall_keeps_owned_files_owned
+  test_reinstall_keeps_settings_ownership
   test_legacy_install_upgrade_adopts_existing_files
   test_overlapping_mcp_keys_do_not_trigger_legacy_adoption
 }
