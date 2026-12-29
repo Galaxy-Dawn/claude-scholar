@@ -445,6 +445,8 @@ def extract_latex_citations(tex_content: str) -> List[str]:
         r'|[Pp]arencite|[Tt]extcite|[Aa]utocite|[Ff]ootcite|[Ss]martcite|supercite|fullcite)'
         r'\*?(?:\s*\[[^\]]*\]){0,2}\s*\{([^}]+)\}'
     )
+    # Preserve escaped backslashes and percent signs before dropping TeX comments.
+    tex_content = re.sub(r'(\\[\\%])|%[^\r\n]*', r'\1', tex_content)
     citations = re.findall(cite_pattern, tex_content)
 
     # 展开多个引用
