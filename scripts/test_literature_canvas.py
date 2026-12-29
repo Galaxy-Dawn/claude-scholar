@@ -89,6 +89,22 @@ class CanvasOutputTest(unittest.TestCase):
         note.write_text('---\nlinked_papers:\n  - "Sources/Papers/example.md"\n---\n# Overview\n', encoding="utf-8")
         self.assert_edge(self.build(), note, self.paper, "summarizes")
 
+    def test_explicit_knowledge_keeps_reverse_paper_links(self):
+        self.paper.write_text("---\nlinked_knowledge:\n  - Knowledge/Chosen\n---\n", encoding="utf-8")
+        folder = self.project / "Knowledge"
+        links = "---\nlinked_papers:\n  - Sources/Papers/example.md\n---\n"
+        (folder / "Chosen.md").write_text(links, encoding="utf-8")
+        (folder / "Overview.md").write_text(links.replace("Sources/", ""), encoding="utf-8")
+        (folder / "Hidden-Survey.md").write_text(
+            links.replace("linked_papers:", "canvas_visibility: hidden\nlinked_papers:"), encoding="utf-8",
+        )
+        (folder / "Other.md").write_text(links.replace("example", "missing"), encoding="utf-8")
+        self.build()
+        canvas = json.loads(self.default.read_text(encoding="utf-8"))
+        files = [node for node in canvas["nodes"] if node["type"] == "file"]
+        self.assertCountEqual([Path(node["file"]).name for node in files], ["Chosen.md", "Overview.md", "example.md"])
+        self.assertEqual(sum(e["label"] == "summarizes" for e in canvas["edges"]), 2)
+
     def test_new_subfields_start_below_the_tallest_group_in_the_previous_row(self):
         for i, field in enumerate(["geometry-and-representation"] * 5 + ["speech-transfer"]):
             self.paper.with_name(f"paper-{i}.md").write_text(f"---\nsubfield: {field}\n---\n", encoding="utf-8")
