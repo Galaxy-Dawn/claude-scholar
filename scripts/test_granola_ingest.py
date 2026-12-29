@@ -291,6 +291,50 @@ class GranolaIngestTest(unittest.TestCase):
         for original, _, _ in saved.values():
             self.assertNotIn(f'[[{original.relative_to(self.root).with_suffix("").as_posix()}]]', index)
 
+    def test_note_move_preserves_bom_and_updates_literature_references(self) -> None:
+        papers = self.root / 'Sources/Papers'
+        (papers / 'A.md').write_text('# A\n', encoding='utf-8')
+        citing = papers / 'B.md'
+        text = '\ufeff---\nrelated_papers:\n  - Sources/Papers/A\n---\n# B\n'
+        citing.write_text(text, encoding='utf-8')
+        self.kb('sync')
+        self.kb('note-lifecycle', '--mode', 'rename', '--note', 'Sources/Papers/A.md',
+                '--dest', 'Sources/Papers/Renamed.md')
+        self.assertEqual(citing.read_text(encoding='utf-8'), text.replace('/A\n', '/Renamed\n'))
+
+    def test_kb_rename_and_archive_update_paper_paths_in_frontmatter(self) -> None:
+        papers = self.root / 'Sources/Papers'
+        (papers / 'Target.md').write_text('---\ntype: paper\ntitle: Target\n---\n# Target\n', encoding='utf-8')
+        citing = papers / 'Citing.md'
+        body = '# Citing\n- Sources/Papers/Target stays as prose.\n- [[Sources/Papers/Target|target]]\n'
+        citing.write_text(
+            '---\ntype: paper\ntitle: Sources/Papers/Target\naliases:\n  - Sources/Papers/Target\n'
+            'related_papers:\n  - "Sources/Papers/Target"\n'
+            '  - Sources/Papers/Target-2\n  - ./Sources/Papers/Target.md  # note\n'
+            'linked_knowledge:\n  - \'Sources/Papers/Target.md\'\n'
+            'paper_relationships:\n  - "Sources/Papers/Target::complements"\n  - "Papers/Target.md :: extends"\n'
+            'linked_papers:\n- "Papers/Target.md"\n---\n' + body,
+            encoding='utf-8',
+        )
+        self.kb('sync')
+        self.kb('note-lifecycle', '--mode', 'rename', '--note', 'Sources/Papers/Target.md',
+                '--dest', 'Sources/Papers/Renamed.md')
+        self.assertEqual(
+            citing.read_text(encoding='utf-8'),
+            '---\ntype: paper\ntitle: Sources/Papers/Target\naliases:\n  - Sources/Papers/Target\n'
+            'related_papers:\n  - "Sources/Papers/Renamed"\n'
+            '  - Sources/Papers/Target-2\n  - ./Sources/Papers/Renamed.md  # note\n'
+            'linked_knowledge:\n  - \'Sources/Papers/Renamed.md\'\n'
+            'paper_relationships:\n  - "Sources/Papers/Renamed::complements"\n  - "Papers/Renamed.md :: extends"\n'
+            'linked_papers:\n- "Papers/Renamed.md"\n---\n'
+            + body.replace('[[Sources/Papers/Target|', '[[Sources/Papers/Renamed|'),
+        )
+        self.kb('note-lifecycle', '--mode', 'archive', '--note', 'Sources/Papers/Renamed.md')
+        text = citing.read_text(encoding='utf-8')
+        self.assertIn('  - "Archive/Sources/Papers/Renamed::complements"\n', text)
+        self.assertIn('  - "Archive/Sources/Papers/Renamed.md :: extends"\n', text)
+        self.assertIn('- Sources/Papers/Target stays as prose.\n', text)
+
     def test_kb_rename_preserves_a_registered_meeting_id(self) -> None:
         first = self.ingest()
         [(source_id, old_link)] = self.granola_registry_entries()
@@ -734,6 +778,84 @@ class GranolaIngestTest(unittest.TestCase):
                 index = self.index.read_text(encoding='utf-8')
                 for note in (self.note, second):
                     self.assertIn(f'[[Sources/Interviews/{note.stem}]]', index)
+
+    def test_archive_refuses_to_replace_an_earlier_meeting(self) -> None:
+        first = self.ingest()
+        args = ('note-lifecycle', '--mode', 'archive', '--note', first['note'])
+        archived = self.root / json.loads(self.kb(*args).stdout)['to']
+        second = self.ingest(meeting_id=SECOND_ID, summary=['Second meeting'])
+        self.assertEqual(second['note'], first['note'])
+        reference = self.root / 'Knowledge/latest.md'
+        reference.write_text(f'[[{self.note.relative_to(self.root).as_posix()[:-3]}]]\n', encoding='utf-8')
+        before = {path: path.read_bytes() for path in (archived, self.note, reference, self.registry, self.index)}
+
+        with patch.dict(os.environ, {'PYTHONIOENCODING': 'cp1252'}):
+            result = self.run_cli(KB_HELPER, *args, check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('archive destination', result.stderr)
+        self.assertIn(archived.relative_to(self.root).as_posix(), result.stderr)
+        for path, content in before.items():
+            self.assertEqual(path.read_bytes(), content, path)
+
+        self.assertEqual(self.ingest()['status'], 'archived')
+        self.assertEqual(self.ingest(meeting_id=SECOND_ID)['status'], 'existing')
+
+        new_path = 'Sources/Interviews/second-meeting.md'
+        self.kb('note-lifecycle', '--mode', 'rename', '--note', second['note'], '--dest', new_path)
+        self.kb('note-lifecycle', '--mode', 'archive', '--note', new_path)
+        self.assertEqual(archived.read_bytes(), before[archived])
+        self.assertEqual(self.ingest(meeting_id=SECOND_ID)['note'], f'Archive/{new_path}')
+
+    def test_archive_preserves_a_path_still_in_archive_history(self) -> None:
+        note = self.ingest()['note']
+        args = ('note-lifecycle', '--mode', 'archive', '--note', note)
+        archived = self.root / json.loads(self.kb(*args).stdout)['to']
+        archived.unlink()
+        self.assertEqual(self.ingest(meeting_id=SECOND_ID)['note'], note)
+        before = self.registry.read_bytes()
+        result = self.run_cli(KB_HELPER, *args, check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('archive destination', result.stderr)
+        self.assertEqual(self.registry.read_bytes(), before)
+        self.assertTrue(self.note.is_file())
+        self.assertFalse(archived.exists())
+
+    def test_archive_reserves_history_with_explicit_md_extension(self) -> None:
+        note = self.ingest()['note']
+        args = ('note-lifecycle', '--mode', 'archive', '--note', note)
+        archived = self.root / json.loads(self.kb(*args).stdout)['to']
+        archived.unlink()
+        self.ingest(meeting_id=SECOND_ID)
+        path = archived.relative_to(self.root).as_posix()
+        registry = self.registry.read_text(encoding='utf-8')
+        registry = registry.replace(f"[[{path.removesuffix('.md')}]]", f'[[{path}]]')
+        self.registry.write_text(registry, encoding='utf-8')
+        result = self.run_cli(KB_HELPER, *args, check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('archive destination', result.stderr)
+        self.assertEqual(self.registry.read_text(encoding='utf-8'), registry)
+        self.assertFalse(archived.exists())
+
+    def test_archive_reason_cannot_split_a_registry_row(self) -> None:
+        note = self.ingest()['note']
+        args = ('note-lifecycle', '--mode', 'archive', '--note', note)
+        archived = self.root / json.loads(self.kb(*args, '--reason', 'A | B').stdout)['to']
+        archived.unlink()
+        self.ingest(meeting_id=SECOND_ID)
+        result = self.run_cli(KB_HELPER, *args, check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('archive destination', result.stderr)
+        self.assertFalse(archived.exists())
+
+    def test_archive_refuses_a_directory_at_the_destination(self) -> None:
+        note = self.ingest()['note']
+        target = self.root / 'Archive' / note
+        target.mkdir(parents=True)
+        result = self.run_cli(KB_HELPER, 'note-lifecycle', '--mode', 'archive', '--note', note, check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('archive destination', result.stderr)
+        self.assertTrue(self.note.is_file())
+        self.assertFalse(list(target.iterdir()))
 
     def test_renamed_and_archived_notes_remain_unique(self) -> None:
         title = 'Discussion of the evaluation split'
