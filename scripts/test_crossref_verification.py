@@ -57,6 +57,30 @@ class CrossRefVerificationTest(unittest.TestCase):
         get.assert_called_once_with('https://api.crossref.org/works/10.1038/nature14539', timeout=10)
         return result
 
+    def test_crossref_and_fallback_require_the_requested_doi(self):
+        module = load()
+        for returned in ('10.1234/other', None, [ENTRY['doi']]):
+            work = dict(CROSSREF['message'], DOI=returned)
+            response = types.SimpleNamespace(status_code=200, json=lambda: {'message': work})
+            other = dict(module.normalize_crossref_work(work), doi=returned)
+            with self.subTest(returned=returned), patch.object(module.requests, 'get', return_value=response), \
+                    patch.object(module, 'verify_with_arxiv', return_value=other), \
+                    patch.object(module, 'verify_with_semantic_scholar', return_value=other):
+                self.assertIsNone(module.verify_with_crossref(ENTRY['doi']))
+                result = module.verify_citation(dict(ENTRY, eprint='2401.12345'), ARGS)
+                self.assertEqual(result.status, 'not_found')
+
+    def test_doi_match_allows_case_whitespace_and_verified_fallback(self):
+        module = load()
+        work = dict(CROSSREF['message'], DOI='  ' + ENTRY['doi'].upper() + '  ')
+        response = types.SimpleNamespace(status_code=200, json=lambda: {'message': work})
+        with patch.object(module.requests, 'get', return_value=response):
+            self.assertEqual(module.verify_citation(ENTRY, ARGS).status, 'verified')
+        fallback = dict(module.normalize_crossref_work(work), doi=work['DOI'])
+        with patch.object(module, 'verify_with_crossref', return_value=None), \
+                patch.object(module, 'verify_with_semantic_scholar', return_value=fallback):
+            self.assertEqual(module.verify_citation(ENTRY, ARGS).status, 'verified')
+
     def test_doi_record_matches_its_bibtex(self):
         result = self.verify(ENTRY)
         self.assertEqual((result.status, result.api_source, result.match_score), ('verified', 'crossref', 1.0))
