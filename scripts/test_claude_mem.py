@@ -7,6 +7,7 @@ import subprocess
 import sys
 import threading
 import unittest
+from unittest.mock import patch
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -160,6 +161,66 @@ def make_handler(state: MockWorkerState):
             self._send_json(404, {"error": "unknown route"})
 
     return Handler
+
+
+class ProjectScopeTest(unittest.TestCase):
+    def setUp(self):
+        self.client = claude_mem.ClaudeMemClient(token="")
+
+    def test_only_requested_project_rows_enter_context(self):
+        rows = [
+            {"id": 7, "project": "A", "text": "requested"},
+            {"id": 7, "project": "A", "text": "duplicate"},
+            {"id": 8, "project": "B", "text": "other"},
+            {"id": 9, "text": "missing"},
+            {"id": 10, "project": None, "text": "null"},
+            {"id": 11, "project": "A", "text": "extra"},
+        ]
+        replies = [
+            (True, {"observations": rows}, 200, None),
+            (True, {"content": [{"text": "#7 unscoped"}]}, 200, None),
+            (True, {"observations": rows}, 200, None),
+        ]
+        with patch.object(self.client, "_request_json", side_effect=replies) as request:
+            result = self.client.recall(project="A", query="test", limit=1)
+        self.assertEqual(request.call_args.kwargs["payload"]["ids"], [7])
+        self.assertEqual(result["observations"], rows[:1])
+        self.assertNotIn("unscoped", result["timeline"])
+        self.assertEqual(result["contextBlock"].count("## #"), 1)
+
+    def test_batch_order_limit_and_project_are_enforced_locally(self):
+        rows = [{"id": 9, "project": "A"}, {"id": 7}, {"id": 8, "project": None},
+                {"id": 1, "project": "A"}, {"id": 2, "project": "A"}]
+        with patch.object(self.client, "_request_json", return_value=(True, rows, 200, None)):
+            result = self.client.get_observations(project="A", ids=[7, 8, 2, 2, 1, 9], limit=2)
+        self.assertEqual([row["id"] for row in result["observations"]], [2, 1])
+
+    def test_unscoped_search_and_semantic_text_are_not_disclosed(self):
+        rows = [{"id": 1}, {"id": 2, "project": None}, {"id": 3, "project": "B"}]
+        replies = [
+            (True, {"observations": rows, "sessions": rows, "prompts": rows}, 200, None),
+            (True, {"context": "#7 unscoped text"}, 200, None),
+        ]
+        with patch.object(self.client, "_request_json", side_effect=replies):
+            result = self.client.search(project="A", query="test")
+        self.assertEqual(result["totalResults"], 0)
+        self.assertEqual(result["semanticIds"], [7])
+        self.assertNotIn("unscoped text", json.dumps(result))
+
+    def test_batch_failure_is_reported_as_failure(self):
+        replies = [(True, {"observations": [{"id": 7, "project": "A"}]}, 200, None),
+                   (True, {}, 200, None), (False, {}, 500, "worker failed")]
+        with patch.object(self.client, "_request_json", side_effect=replies):
+            result = self.client.recall(project="A", query="test")
+        self.assertFalse(result["ok"])
+        self.assertTrue(result["offline"])
+        self.assertEqual(result["error"], "worker failed")
+
+    def test_command_uses_explicit_project_instead_of_directory_name(self):
+        command = (REPO_ROOT / "commands/claude-mem.md").read_text(encoding="utf-8")
+        self.assertNotIn("basename", command)
+        self.assertIn("project_id", command)
+        self.assertEqual(command.count('--project "$PROJECT_ID"'), 2)
 
 
 class ClaudeMemIntegrationTest(unittest.TestCase):

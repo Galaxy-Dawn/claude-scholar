@@ -7,6 +7,8 @@ description: Recall prior research decisions, debugging findings, and experiment
 
 Use this skill when the user wants persistent cross-session recall or opt-in saving via [Claude-Mem](https://github.com/thedotmack/claude-mem), complementary to the per-project Obsidian vault (`obsidian-project-kb-core`).
 
+Use the active binding's `project_id` across directories. If there is no single active binding, obtain an explicit project ID from the user. Discard rows without a matching project. Unlabelled timeline and semantic summaries supply candidate IDs only. The batch response must match the requested project and IDs before it enters the context.
+
 ## Progressive Disclosure Workflow
 
 Follow the 3-step workflow so only high-signal observations enter the context window:

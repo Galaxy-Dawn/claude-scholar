@@ -2,6 +2,8 @@
 
 [Claude-Mem](https://github.com/thedotmack/claude-mem) (`Apache-2.0`) stores cross-session observations locally in SQLite/FTS5 and serves them over a loopback HTTP worker (`http://127.0.0.1:37777`) or MCP.
 
+Use the active binding's `project_id` across directories. If there is no single active binding, obtain an explicit project ID from the user. Discard rows without a matching project. Unlabelled timeline and semantic summaries supply candidate IDs only. The batch response must match the requested project and IDs before it enters the context.
+
 ## Verified Worker HTTP Routes (`http://127.0.0.1:37777`)
 
 | Step | Method & Path | Purpose | Key Rules |

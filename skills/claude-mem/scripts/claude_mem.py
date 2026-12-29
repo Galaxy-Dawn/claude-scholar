@@ -133,7 +133,7 @@ def _filter_rows_by_project(rows: Any, project: str) -> list[dict[str, Any]]:
         if not isinstance(row, dict):
             continue
         row_project = row.get("project")
-        if row_project is not None and str(row_project).strip() != project:
+        if not isinstance(row_project, str) or row_project.strip() != project:
             continue
         kept.append(row)
     return kept
@@ -166,6 +166,12 @@ def format_context_block(project: str, observations: list[dict[str, Any]]) -> st
     return "\n".join(lines)
 
 
+class _NoWorkerRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        # The worker and its credentials must stay on the configured loopback endpoint.
+        return None
+
+
 class ClaudeMemClient:
     def __init__(
         self,
@@ -177,7 +183,7 @@ class ClaudeMemClient:
         self.worker_url = validate_worker_url(worker_url or env_url)
         self.token = (token if token is not None else os.environ.get("CLAUDE_MEM_TOKEN", "")).strip() or None
         self.timeout = float(timeout)
-        self._opener = urllib.request.build_opener()
+        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoWorkerRedirects())
 
     def _request_json(
         self,
@@ -286,8 +292,12 @@ class ClaudeMemClient:
                 },
             )
             if sem_ok and isinstance(sem_data, dict):
-                semantic_context = str(sem_data.get("context") or "")
-                semantic_ids = parse_observation_ids(semantic_context)
+                # Unlabelled summaries can suggest IDs, never material for the prompt.
+                if sem_data.get("project") in (None, proj):
+                    raw_context = str(sem_data.get("context") or "")
+                    semantic_ids = parse_observation_ids(raw_context)[:params["limit"]]
+                    if sem_data.get("project") == proj:
+                        semantic_context = raw_context
 
         return {
             "ok": True,
@@ -340,7 +350,7 @@ class ClaudeMemClient:
             }
 
         text = ""
-        if isinstance(data, dict):
+        if isinstance(data, dict) and data.get("project") in (None, proj):
             content = data.get("content")
             if isinstance(content, list) and content and isinstance(content[0], dict):
                 text = str(content[0].get("text") or "")
@@ -348,7 +358,7 @@ class ClaudeMemClient:
             "ok": True,
             "offline": False,
             "project": proj,
-            "text": text,
+            "text": text if isinstance(data, dict) and data.get("project") == proj else "",
             "ids": parse_observation_ids(text),
         }
 
@@ -360,15 +370,16 @@ class ClaudeMemClient:
         limit: int | None = None,
     ) -> dict[str, Any]:
         proj = require_project(project)
-        clean_ids = [int(i) for i in ids]
-        if not clean_ids:
+        clean_ids = list(dict.fromkeys(int(i) for i in ids))
+        count = len(clean_ids) if limit is None else max(0, min(len(clean_ids), int(limit)))
+        if not count:
             return {"ok": True, "offline": False, "project": proj, "observations": []}
 
         payload: dict[str, Any] = {
             "ids": clean_ids,
             "project": proj,
             "countAccess": False,
-            "limit": int(limit) if limit is not None else len(clean_ids),
+            "limit": count,
         }
         ok, data, status, err = self._request_json("POST", "/api/observations/batch", payload=payload)
         if not ok:
@@ -382,7 +393,13 @@ class ClaudeMemClient:
             }
 
         raw_rows = data.get("observations") if isinstance(data, dict) else data
-        observations = _filter_rows_by_project(raw_rows, proj)
+        requested = set(clean_ids)
+        by_id = {}
+        for row in _filter_rows_by_project(raw_rows, proj):
+            oid = row.get("id")
+            if type(oid) is int and oid in requested:
+                by_id.setdefault(oid, row)
+        observations = [by_id[oid] for oid in clean_ids if oid in by_id][:count]
         return {
             "ok": True,
             "offline": False,
@@ -420,7 +437,7 @@ class ClaudeMemClient:
 
         ids: list[int] = []
         for obs in search_res["observations"]:
-            if isinstance(obs.get("id"), int):
+            if type(obs.get("id")) is int and obs["id"] not in ids:
                 ids.append(obs["id"])
         for oid in search_res.get("semanticIds", []):
             if oid not in ids:
@@ -446,8 +463,9 @@ class ClaudeMemClient:
         )
         observations = batch.get("observations", [])
         return {
-            "ok": True,
+            "ok": batch["ok"],
             "offline": bool(batch.get("offline")),
+            **({"error": batch.get("error")} if not batch["ok"] else {}),
             "project": proj,
             "query": query.strip(),
             "observations": observations,
