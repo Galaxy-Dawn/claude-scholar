@@ -6,7 +6,7 @@ import json
 import os
 import re
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
@@ -15,6 +15,7 @@ if str(SCRIPT_DIR) not in sys.path:
 import kb_common as common  # type: ignore
 
 WIKILINK_RE = re.compile(r'\[\[([^\]]+)\]\]')
+NOTE_SUFFIXES = ('.md', '.canvas')
 
 
 def parse_args() -> argparse.Namespace:
@@ -24,32 +25,36 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def normalize_target(target: str) -> str:
-    target = target.split('|', 1)[0].split('#', 1)[0].strip()
-    for suffix in ('.md', '.canvas'):
+def normalize_target(target: str) -> tuple[str, bool]:
+    target = target.replace(r'\|', '|').split('|', 1)[0].split('#', 1)[0].strip()
+    for suffix in NOTE_SUFFIXES:
         if target.endswith(suffix):
-            target = target[:-len(suffix)]
-            break
-    return target
+            return target[:-len(suffix)], True
+    return target, False
 
 
-def build_targets(project_root: Path) -> tuple[set[str], dict[str, list[str]]]:
-    exact: set[str] = set()
-    stems: dict[str, list[str]] = {}
-    for suffix in ('*.md', '*.canvas'):
-        for path in project_root.rglob(suffix):
-            rel = str(path.relative_to(project_root)).replace(os.sep, '/')
-            note_ref = rel[:-len(path.suffix)]
-            exact.add(note_ref)
-            stems.setdefault(path.stem, []).append(note_ref)
-    return exact, stems
+def build_targets(project_root: Path) -> tuple[set[str], dict[str, int], dict[str, set[str]]]:
+    exact_notes: set[str] = set()
+    note_counts: dict[str, int] = {}
+    attachments: dict[str, set[str]] = {}
+    for path in project_root.rglob('*'):
+        if not path.suffix or not path.is_file():
+            continue
+        ref = str(path.relative_to(project_root)).replace(os.sep, '/')
+        # Notes resolve without their extension; images, PDFs and other attachments need it.
+        if path.suffix in NOTE_SUFFIXES:
+            exact_notes.add(ref[:-len(path.suffix)])
+            note_counts[path.stem] = note_counts.get(path.stem, 0) + 1
+        else:
+            attachments.setdefault(path.name, set()).add(ref)
+    return exact_notes, note_counts, attachments
 
 
 def main() -> None:
     args = parse_args()
     repo_root = common.find_repo_root(Path(args.cwd).expanduser().resolve())
     binding = common.resolve_binding(repo_root, args.project_id or None)
-    exact, stems = build_targets(binding.project_root)
+    exact_notes, note_counts, attachments = build_targets(binding.project_root)
     broken: list[dict[str, str]] = []
 
     for path in sorted(binding.project_root.rglob('*.md')):
@@ -58,13 +63,18 @@ def main() -> None:
             continue
         text = path.read_text(encoding='utf-8')
         for raw in WIKILINK_RE.findall(text):
-            target = normalize_target(raw)
+            target, explicit_note = normalize_target(raw)
             if not target or target.startswith('#'):
                 continue
-            if target in exact:
+            if target in exact_notes:
                 continue
-            basename = Path(target).name
-            if basename in stems and len(stems[basename]) == 1:
+            basename = PurePosixPath(target).name
+            # An explicit note like plot.png.md must not resolve to plot.png.
+            files = None if explicit_note else attachments.get(basename)
+            if files:
+                if target in files or ('/' not in target and len(files) == 1):
+                    continue
+            elif note_counts.get(basename) == 1:
                 continue
             broken.append({'file': rel, 'target': target})
 
