@@ -126,9 +126,15 @@ def load_bibtex_file(file_path: str) -> List[Dict]:
     if not BIBTEX_AVAILABLE:
         raise ImportError("需要安装 bibtexparser: pip install bibtexparser")
 
+    class CitationParser(BibTexParser):
+        def _add_entry(self, entry_type, entry_id, fields):
+            # 在 bibtexparser 1.x 展开字段中的字符串之前，按条目决定是否放行扩展类型。
+            self.ignore_nonstandard_types = entry_type.lower() not in ('online', 'dataset')
+            super()._add_entry(entry_type, entry_id, fields)
+
     try:
         with open(file_path, 'r', encoding='utf-8') as f:
-            parser = BibTexParser(common_strings=True)
+            parser = CitationParser(common_strings=True)
             bib_database = bibtexparser.load(f, parser)
             return bib_database.entries
     except FileNotFoundError:
