@@ -166,7 +166,13 @@ test('find intermediate project skills without walking above the repository', (t
   execFileSync('git', ['init', '-q'], { cwd: repo });
   install(path.join(mod, '.claude', 'skills'), chart);
   install(path.join(home, 'outside', '.claude', 'skills'), 'git-workflow');
-  assert.deepEqual(matches({ cwd, prompt: 'git commit and draw a heatmap' }), [chart]);
+  const prompt = 'git commit and draw a heatmap';
+  assert.deepEqual(matches({ cwd, prompt }), [chart]);
+
+  const alias = path.join(home, 'linked project');
+  fs.symlinkSync(repo, alias, 'junction');
+  const linked = path.join(alias, 'packages', 'mod', 'src');
+  assert.deepEqual(matches({ cwd: linked, prompt }), [chart]);
 });
 
 test('bound projects can use plugin-only Obsidian and Zotero skills', (t) => {

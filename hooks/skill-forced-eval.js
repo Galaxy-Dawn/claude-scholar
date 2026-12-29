@@ -25,7 +25,16 @@ try {
 // UserPromptSubmit sends prompt. Keep compatibility with older callers.
 const userPrompt = typeof input.prompt === 'string' ? input.prompt
   : typeof input.user_prompt === 'string' ? input.user_prompt : '';
-const cwd = input.cwd || process.cwd();
+// Git reports the physical repository path. Use the same spelling for a
+// linked checkout or a Windows short path before comparing directories.
+function physicalPath(dir) {
+  try {
+    return fs.realpathSync.native(dir);
+  } catch {
+    return path.resolve(dir);
+  }
+}
+const cwd = physicalPath(input.cwd || process.cwd());
 
 // Only inspect the first token: /review ./file is a command, /dir/file is a path.
 if (/^\/[^/\s]+(?:\s|$)/.test(userPrompt)) {
@@ -67,7 +76,7 @@ function collectSkills(repoRoot) {
   }
 
   // Walk only the path from the repository root to the current package.
-  const bases = new Set([homeDir, path.resolve(cwd), path.resolve(repoRoot)]);
+  const bases = new Set([homeDir, cwd, repoRoot]);
   const relative = path.relative(repoRoot, cwd);
   const segments = relative.split(path.sep);
   if (relative && !path.isAbsolute(relative) && segments[0] !== '..') {
@@ -196,7 +205,7 @@ function suggestSkills(prompt) {
 
 // Generate skill list
 const binding = common.getProjectMemoryBinding(cwd);
-const SKILL_LIST = collectSkills(binding.repoRoot);
+const SKILL_LIST = collectSkills(physicalPath(binding.repoRoot));
 const SKILL_GROUPS = categorizeSkills(SKILL_LIST);
 const suggestedSkills = suggestSkills(userPrompt);
 const isResearchPrompt = common.promptLooksResearchRelated(userPrompt);
