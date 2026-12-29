@@ -44,9 +44,9 @@ Search page pattern:
 
 `https://arxiv.org/search/?searchtype=all&query=<QUERY>&abstracts=show&order=-announced_date_first`
 
-API pattern:
+For plain keyword searches, the script joins terms with `AND`, skips common connecting words such as “for” and keeps double-quoted phrases together. Use [arXiv query syntax](https://info.arxiv.org/help/api/user-manual.html#query_details) for explicit Boolean operators, parentheses or fields.
 
-`https://export.arxiv.org/api/query?search_query=all:<QUERY>&start=0&max_results=50&sortBy=submittedDate&sortOrder=descending`
+`https://export.arxiv.org/api/query?search_query=all:<WORD1>+AND+all:<WORD2>&start=0&max_results=50&sortBy=submittedDate&sortOrder=descending`
 
 ### bioRxiv
 Use API by date range and then filter by query text:
