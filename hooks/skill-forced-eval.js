@@ -35,63 +35,61 @@ if (/^\/[^/\s]+(?:\s|$)/.test(userPrompt)) {
 
 const homeDir = os.homedir();
 
-// Dynamically collect skill list
+function directories(dir) {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true })
+      .filter(entry => entry.isDirectory() || entry.isSymbolicLink())
+      .map(entry => entry.name);
+  } catch {
+    // A missing, unreadable or non-directory source must not hide other installs.
+    return [];
+  }
+}
+
+function canSuggest(dir) {
+  const file = path.join(dir, 'SKILL.md');
+  try {
+    if (!fs.statSync(file).isFile()) return false;
+    const content = fs.readFileSync(file, 'utf8').trim();
+    const header = content.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---(?:\s|$)/);
+    return !!content && !(header && /^disable-model-invocation:[ \t]*true[ \t]*(?:#.*)?$/im.test(header[1]));
+  } catch {
+    return false;
+  }
+}
+
 function collectSkills(repoRoot) {
-  const skills = [];
-
-  // 1. Collect user and project skills, including linked installations.
-  for (const base of new Set([homeDir, repoRoot, cwd])) {
-    const skillsDir = path.join(base, '.claude', 'skills');
-    if (!fs.existsSync(skillsDir)) continue;
-    for (const entry of fs.readdirSync(skillsDir, { withFileTypes: true })) {
-      if (entry.isDirectory() || (entry.isSymbolicLink() && fs.existsSync(path.join(skillsDir, entry.name, 'SKILL.md')))) {
-        skills.push(entry.name);
-      }
+  const skills = new Set();
+  function collect(dir, prefix = '') {
+    for (const name of directories(dir)) {
+      if (canSuggest(path.join(dir, name))) skills.add(prefix + name);
     }
   }
 
-  // 2. Collect plugin skills
-  const pluginsCache = path.join(homeDir, '.claude', 'plugins', 'cache');
-
-  if (fs.existsSync(pluginsCache)) {
-    const marketplaces = fs.readdirSync(pluginsCache, { withFileTypes: true })
-      .filter(d => d.isDirectory())
-      .map(d => d.name);
-
-    for (const marketplace of marketplaces) {
-      const marketplacePath = path.join(pluginsCache, marketplace);
-      const plugins = fs.readdirSync(marketplacePath, { withFileTypes: true })
-        .filter(d => d.isDirectory() && !d.name.startsWith('.'))
-        .map(d => d.name);
-
-      for (const plugin of plugins) {
-        const pluginPath = path.join(marketplacePath, plugin);
-        const versions = fs.readdirSync(pluginPath, { withFileTypes: true })
-          .filter(d => d.isDirectory())
-          .map(d => d.name)
-          .sort()
-          .reverse();
-
-        if (versions.length > 0) {
-          const latestVersion = versions[0];
-          const skillsDirPath = path.join(pluginPath, latestVersion, 'skills');
-
-          if (fs.existsSync(skillsDirPath)) {
-            const skillDirs = fs.readdirSync(skillsDirPath, { withFileTypes: true })
-              .filter(d => d.isDirectory())
-              .map(d => d.name);
-
-            for (const skillName of skillDirs) {
-              skills.push(`${plugin}:${skillName}`);
-            }
-          }
-        }
-      }
+  // Walk only the path from the repository root to the current package.
+  const bases = new Set([homeDir, path.resolve(cwd), path.resolve(repoRoot)]);
+  const relative = path.relative(repoRoot, cwd);
+  const segments = relative.split(path.sep);
+  if (relative && !path.isAbsolute(relative) && segments[0] !== '..') {
+    let dir = repoRoot;
+    for (const segment of segments) {
+      dir = path.join(dir, segment);
+      bases.add(dir);
     }
   }
+  for (const base of bases) collect(path.join(base, '.claude', 'skills'));
 
-  // Deduplicate
-  return [...new Set(skills)].sort();
+  const cache = path.join(homeDir, '.claude', 'plugins', 'cache');
+  for (const market of directories(cache)) {
+    const marketplace = path.join(cache, market);
+    for (const plugin of directories(marketplace)) {
+      if (plugin.startsWith('.')) continue;
+      const dir = path.join(marketplace, plugin);
+      const version = directories(dir).sort().pop();
+      if (version) collect(path.join(dir, version, 'skills'), plugin + ':');
+    }
+  }
+  return [...skills].sort();
 }
 
 // Categorize skills into groups
@@ -136,12 +134,21 @@ function wantsPublicationChart(prompt) {
     /(?:论文|科研|科学|出版级)(?:插图|配图|图表|绘图|作图|用的图|图)/,
   ];
   if (/图注|图例|子图|论文|多面板/.test(prompt)) subjects.push(/张图(?:排成|拼成|组合)/);
-  // Check the words before the chart in its own clause, e.g. "a forest plot without a table".
-  const optOut = /\b(?:no|without|do not|don't|skip|what is|what are)\b.{0,30}$|(?:不要|不用|无需|不必|不画|(?<!分)别画|什么是).{0,12}$/i;
-  return prompt.split(/[,;.!?，；。！？\n]/).some(part => subjects.some(pattern => {
-    const index = part.search(pattern);
-    return index >= 0 && !optOut.test(part.slice(0, index));
-  }));
+  // A new drawing instruction starts a fresh request. A plain "and" can
+  // still join two names under the same "skip" or "not needed".
+  const boundary = /[,;.!?，；。！？\n]|而是|改为|改画|改用|换成|但(?:是)?|\bbut\b|\b(?:and|then)\s+(?=(?:please\s+)?(?:draw|plot|create|make|show|use|render|generate)\b)/i;
+  const before = /\b(?:no|without|do not|don['’]t|skip|avoid|instead of|what is|what are)\b|不要|不需要|不用|无需|不必|不画|(?<!分)别画|什么是/i;
+  const after = /^(?:\s+(?:is|are)\s+(?:not\s+(?:needed|required|necessary)|unnecessary)\b|\s*都?(?:不用|不需要|无需|不必|不要|不画))/i;
+  const chart = new RegExp(subjects.map(pattern => pattern.source).join('|'), 'gi');
+  return prompt.split(boundary).some(part => {
+    let requested = false;
+    for (const match of part.matchAll(chart)) {
+      if (after.test(part.slice(match.index + match[0].length))) return false;
+      if (!requested && before.test(part.slice(0, match.index))) return false;
+      requested = true;
+    }
+    return requested;
+  });
 }
 
 // Keyword-to-skill mapping for pre-matching
@@ -195,15 +202,11 @@ const suggestedSkills = suggestSkills(userPrompt);
 const isResearchPrompt = common.promptLooksResearchRelated(userPrompt);
 
 if (binding.bound && isResearchPrompt) {
-  if (SKILL_LIST.includes('obsidian-project-kb-core')) {
-    suggestedSkills.push('obsidian-project-kb-core');
-  }
-  if (/\b(zotero|collection|doi|arxiv|citation)\b|zotero|文献|参考文献|collection/i.test(userPrompt) &&
-      SKILL_LIST.includes('zotero-obsidian-bridge')) {
+  suggestedSkills.push('obsidian-project-kb-core');
+  if (/\b(zotero|collection|doi|arxiv|citation)\b|zotero|文献|参考文献|collection/i.test(userPrompt)) {
     suggestedSkills.push('zotero-obsidian-bridge');
   }
-  if (/\b(paper|papers|literature|review|claim|method|evidence)\b|论文|综述|paper/i.test(userPrompt) &&
-      SKILL_LIST.includes('obsidian-literature-workflow')) {
+  if (/\b(paper|papers|literature|review|claim|method|evidence)\b|论文|综述|paper/i.test(userPrompt)) {
     suggestedSkills.push('obsidian-literature-workflow');
   }
 }

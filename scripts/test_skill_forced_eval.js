@@ -10,12 +10,19 @@ const test = require('node:test');
 const hook = path.join(__dirname, '..', 'hooks', 'skill-forced-eval.js');
 const chart = 'publication-chart-skill';
 
+function install(dir, name, frontmatter = '') {
+  const skill = path.join(dir, name);
+  fs.mkdirSync(skill, { recursive: true });
+  fs.writeFileSync(path.join(skill, 'SKILL.md'), frontmatter + '# ' + name + '\n');
+  return skill;
+}
+
 function fixture(t, skills) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'scholar prompt '));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
-  for (const skill of skills) {
-    fs.mkdirSync(path.join(home, '.claude', 'skills', skill), { recursive: true });
-  }
+  const local = path.join(home, '.claude', 'skills');
+  const plugin = path.join(home, '.claude', 'plugins', 'cache', 'market', 'claude-scholar', '1.0.0', 'skills');
+  for (const skill of skills) install(local, skill);
 
   function run(fields) {
     return execFileSync(process.execPath, [hook], {
@@ -32,7 +39,7 @@ function fixture(t, skills) {
     const line = run(fields).match(/^\*\*Pre-matched skills .*?\*\*: (.+)$/m);
     return line ? line[1].split(', ') : [];
   }
-  return { home, run, matches };
+  return { home, local, plugin, run, matches };
 }
 
 test('prompt takes precedence, including an empty prompt, with a legacy fallback', (t) => {
@@ -94,9 +101,7 @@ test('unrelated requests and explicit opt-outs do not force a chart', (t) => {
 test('project skills and symlinked skills remain eligible for hints', (t) => {
   const { home, matches } = fixture(t, []);
   const project = path.join(home, 'project');
-  const projectSkill = path.join(project, '.claude', 'skills', 'git-workflow');
-  fs.mkdirSync(projectSkill, { recursive: true });
-  fs.writeFileSync(path.join(projectSkill, 'SKILL.md'), '# Git');
+  const projectSkill = install(path.join(project, '.claude', 'skills'), 'git-workflow');
   assert.deepEqual(matches({ cwd: project, user_prompt: 'git commit' }), ['git-workflow']);
 
   const local = path.join(home, '.claude', 'skills');
@@ -110,13 +115,67 @@ test('error bars on the main figure do not require debugging or Git', (t) => {
   assert.deepEqual(matches({ prompt: 'Add error bars to the main figure of my paper.' }), [chart]);
 });
 
-test('use a discovered skill name, preferring a local copy over the plugin', (t) => {
-  const { home, matches } = fixture(t, []);
+test('skip a chart or a list of charts, but respect explicit alternatives', (t) => {
+  const { matches } = fixture(t, [chart]);
+  for (const prompt of [
+    '不需要画热图，只返回矩阵。', '只计算数值，热图不用画。',
+    'A heatmap is not needed. Only return the matrix.', 'Heatmaps and bar charts are not needed.',
+    'Skip both the heatmap and the bar chart.', '热图和散点图都不用画。',
+  ]) {
+    assert.deepEqual(matches({ prompt }), [], prompt);
+  }
+  for (const prompt of [
+    '不要画热图而是画散点图。', 'Skip the heatmap and draw a bar chart instead.',
+    'Draw a heatmap where a legend is not needed.', 'Skip the heatmap but draw a histogram.', '热图不用画，改画折线图。',
+  ]) {
+    assert.deepEqual(matches({ prompt }), [chart], prompt);
+  }
+});
+
+test('only usable skills take precedence over the plugin', (t) => {
+  const { local, plugin, matches } = fixture(t, []);
   const request = { prompt: 'Draw a scatter plot.' };
+  fs.mkdirSync(path.join(local, chart), { recursive: true });
   assert.deepEqual(matches(request), []);
-  fs.mkdirSync(path.join(home, '.claude', 'plugins', 'cache', 'market', 'claude-scholar',
-    '1.0.0', 'skills', chart), { recursive: true });
+  install(plugin, chart);
   assert.deepEqual(matches(request), ['claude-scholar:' + chart]);
-  fs.mkdirSync(path.join(home, '.claude', 'skills', chart), { recursive: true });
+  install(local, chart, '---\r\ndisable-model-invocation: true\r\n---\r\n');
+  assert.deepEqual(matches(request), ['claude-scholar:' + chart]);
+  install(plugin, chart, '---\ndisable-model-invocation: true\n---\n');
+  assert.deepEqual(matches(request), []);
+  install(local, chart, '---\ndisable-model-invocation: false\n---\n');
   assert.deepEqual(matches(request), [chart]);
+  install(plugin, chart);
+  assert.deepEqual(matches(request), [chart]);
+});
+
+test('a broken project skill source does not hide user skills', (t) => {
+  const { home, matches } = fixture(t, ['git-workflow']);
+  const cwd = path.join(home, 'project');
+  fs.mkdirSync(path.join(cwd, '.claude'), { recursive: true });
+  fs.writeFileSync(path.join(cwd, '.claude', 'skills'), 'not a directory');
+  assert.deepEqual(matches({ cwd, prompt: '提交代码' }), ['git-workflow']);
+});
+
+test('find intermediate project skills without walking above the repository', (t) => {
+  const { home, matches } = fixture(t, []);
+  const repo = path.join(home, 'outside', 'project');
+  const mod = path.join(repo, 'packages', 'mod');
+  const cwd = path.join(mod, 'src');
+  fs.mkdirSync(cwd, { recursive: true });
+  execFileSync('git', ['init', '-q'], { cwd: repo });
+  install(path.join(mod, '.claude', 'skills'), chart);
+  install(path.join(home, 'outside', '.claude', 'skills'), 'git-workflow');
+  assert.deepEqual(matches({ cwd, prompt: 'git commit and draw a heatmap' }), [chart]);
+});
+
+test('bound projects can use plugin-only Obsidian and Zotero skills', (t) => {
+  const { home, plugin, matches } = fixture(t, []);
+  const memory = path.join(home, '.claude', 'project-memory');
+  fs.mkdirSync(memory, { recursive: true });
+  fs.writeFileSync(path.join(memory, 'registry.yaml'), 'projects: []\n');
+  const names = ['ml-paper-writing', 'obsidian-project-kb-core', 'zotero-obsidian-bridge',
+    'obsidian-literature-workflow'];
+  for (const name of names) install(plugin, name);
+  assert.deepEqual(matches({ prompt: '用 Zotero 整理这篇论文' }), names.map(name => 'claude-scholar:' + name));
 });
