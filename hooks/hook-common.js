@@ -85,10 +85,10 @@ function getTodoInfo(cwd) {
     if (fs.existsSync(file)) {
       try {
         const content = fs.readFileSync(file, 'utf8');
-        const totalMatches = content.match(/^[\-\*] \[[ x]\]/gi) || [];
+        const totalMatches = content.match(/^[\-\*] \[[ x]\]/gim) || [];
         const total = totalMatches.length;
 
-        const doneMatches = content.match(/^[\-\*] \[x\]/gi) || [];
+        const doneMatches = content.match(/^[\-\*] \[x\]/gim) || [];
         const done = doneMatches.length;
 
         const pending = total - done;
