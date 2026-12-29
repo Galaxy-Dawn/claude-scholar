@@ -226,6 +226,33 @@ codex mcp list
 [`skills/post-acceptance/references/xquik-promotion.md`](./skills/post-acceptance/references/xquik-promotion.md)。
 当前客户端配置见 [Xquik MCP 指南](https://docs.xquik.com/mcp/overview)。
 
+### 5. Claude-Mem MCP（可选）
+
+**用于**：`claude-mem` 技能与 `/claude-mem` 命令（[thedotmack/claude-mem](https://github.com/thedotmack/claude-mem)）。
+
+本地 SQLite/FTS5 MCP 读取**无需任何 API Key**（依赖 `Node ^20.19.0 || >=22.12.0` 与 `Bun >=1.2.16`；首次使用可运行一次 `npx claude-mem install` 初始化本地 hooks 与 `http://127.0.0.1:37777` Worker）。
+
+#### Claude Code / 本地 stdio MCP
+
+```json
+{
+  "mcpServers": {
+    "claude-mem": {
+      "command": "npx",
+      "args": ["-y", "claude-mem@17.18.1", "mcp"]
+    }
+  }
+}
+```
+
+#### 托管 Streamable-HTTP MCP（按需启用）
+
+支持 OAuth 2.1 PKCE 与 RFC 7591 动态注册（`https://cmem.ai/oauth/register`，不使用静态 API Key）：
+
+```bash
+claude mcp add --transport http claude-mem https://cmem.ai/api/mcp
+```
+
 ## 验证
 
 配置完成后，重启您的 CLI 并验证 MCP 服务是否连接：

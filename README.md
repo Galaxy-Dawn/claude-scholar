@@ -351,6 +351,10 @@ See [MCP_SETUP.md](./MCP_SETUP.md) for client setup and
 [`xquik-promotion.md`](./skills/post-acceptance/references/xquik-promotion.md)
 for the promotion workflow.
 
+### Claude-Mem (optional)
+
+Use [Claude-Mem](https://github.com/thedotmack/claude-mem) (`/claude-mem` and the `claude-mem` skill) when you want cross-session coding and research decision recall via 3-step progressive disclosure (`search` -> `timeline` -> `get_observations`) against the local SQLite/FTS5 worker (`http://127.0.0.1:37777`) or MCP (`npx -y claude-mem@17.18.1 mcp`). See [CLAUDE-MEM-WORKFLOW.md](./skills/claude-mem/references/CLAUDE-MEM-WORKFLOW.md) and [MCP_SETUP.md](./MCP_SETUP.md).
+
 ## Primary Workflows
 
 Complete academic research lifecycle — 7 stages from idea to publication.

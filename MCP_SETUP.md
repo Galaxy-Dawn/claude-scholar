@@ -275,6 +275,33 @@ verify paper metadata and citations through the normal Zotero workflow. This
 setup does not add Parallel tools to agents with explicit tool allowlists, such
 as `literature-reviewer`.
 
+### 5. Claude-Mem MCP (Optional)
+
+**Used by**: `claude-mem` skill and `/claude-mem` command ([thedotmack/claude-mem](https://github.com/thedotmack/claude-mem)).
+
+Local SQLite/FTS5 MCP reads require **zero API key** (`Node ^20.19.0 || >=22.12.0` + `Bun >=1.2.16`; run `npx claude-mem install` once to initialize local hooks and the `http://127.0.0.1:37777` worker).
+
+#### Claude Code / Local stdio MCP
+
+```json
+{
+  "mcpServers": {
+    "claude-mem": {
+      "command": "npx",
+      "args": ["-y", "claude-mem@17.18.1", "mcp"]
+    }
+  }
+}
+```
+
+#### Hosted Streamable-HTTP MCP (Opt-In)
+
+For OAuth 2.1 PKCE + RFC 7591 dynamic client registration (`https://cmem.ai/oauth/register`, no static API keys):
+
+```bash
+claude mcp add --transport http claude-mem https://cmem.ai/api/mcp
+```
+
 ## Verification
 
 After configuration, restart your CLI and verify MCP servers are connected:

@@ -345,6 +345,10 @@ Claude Scholar 目前面向以下 CLI 工作流：
 客户端设置见 [MCP_SETUP.zh-CN.md](./MCP_SETUP.zh-CN.md)，推广工作流见
 [`xquik-promotion.md`](./skills/post-acceptance/references/xquik-promotion.md)。
 
+### Claude-Mem（可选）
+
+当需要跨会话召回工程与研究决策时，可使用 [Claude-Mem](https://github.com/thedotmack/claude-mem)（`/claude-mem` 与 `claude-mem` 技能），通过 3 步渐进式披露（`search` -> `timeline` -> `get_observations`）连接本地 SQLite/FTS5 Worker（`http://127.0.0.1:37777`）或 MCP（`npx -y claude-mem@17.18.1 mcp`）。详见 [CLAUDE-MEM-WORKFLOW.md](./skills/claude-mem/references/CLAUDE-MEM-WORKFLOW.md) 与 [MCP_SETUP.zh-CN.md](./MCP_SETUP.zh-CN.md)。
+
 ## 主要工作流
 
 完整学术研究生命周期 —— 从研究构思到发表的 7 个阶段。
