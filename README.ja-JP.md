@@ -405,7 +405,7 @@ Claude Code で Granola の会議を選ぶかローカルのエクスポート�
 
 | 種類 | 名前 | 概要 |
 |---|---|---|
-| Skill | `results-analysis` | 厳密な統計、科学的図表、分析アーティファクトを含む分析バンドルを生成 |
+| Skill | `results-analysis` | 統計と図表を含む分析一式を作成。必要に応じて[ファイルの変更後に再確認が必要な主張を特定](./skills/results-analysis/references/evidence-changes.md)できます。 |
 | Skill | `results-report` | 分析アーティファクトを、意思決定、限界、次アクションを含む完全な実験後レポートに変換 |
 | Command | `/analyze-results` | ブロッカー優先の実験後ワークフローを実行。根拠を検証し、可能な場合に厳密分析、十分な場合にレポート生成 |
 

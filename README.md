@@ -413,7 +413,7 @@ Strict analysis of experimental results with scientific figures and report-ready
 
 | Type | Name | One-line explanation |
 |---|---|---|
-| Skill | `results-analysis` | Produce a strict analysis bundle with rigorous statistics, real scientific figures, and analysis artifacts. |
+| Skill | `results-analysis` | Produce an analysis bundle with statistics and figures. Optionally [check which claims need review after files change](./skills/results-analysis/references/evidence-changes.md). |
 | Skill | `results-report` | Turn analysis artifacts into a complete post-experiment report with decisions, limitations, and next actions. |
 | Command | `/analyze-results` | Run a blocker-first experiment workflow: validate evidence, run strict analysis when possible, then generate a report only when the bundle is sufficient. |
 
