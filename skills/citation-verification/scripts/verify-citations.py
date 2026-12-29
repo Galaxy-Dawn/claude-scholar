@@ -269,6 +269,10 @@ def normalize_crossref_work(work: Dict) -> Dict:
     return data
 
 
+def same_doi(requested: str, actual: object) -> bool:
+    return isinstance(actual, str) and bool(requested.strip()) and requested.strip().casefold() == actual.strip().casefold()
+
+
 def verify_with_crossref(doi: str) -> Optional[Dict]:
     """通过 CrossRef API 验证 DOI"""
     try:
@@ -277,7 +281,9 @@ def verify_with_crossref(doi: str) -> Optional[Dict]:
         if response.status_code == 200:
             data = response.json()
             work = data.get('message')
-            return normalize_crossref_work(work or {}) or None
+            if not isinstance(work, dict) or not same_doi(doi, work.get('DOI')):
+                return None
+            return normalize_crossref_work(work) or None
         return None
     except Exception as e:
         print(f"CrossRef API 错误: {e}")
@@ -293,7 +299,8 @@ def verify_with_arxiv(arxiv_id: str) -> Optional[Dict]:
             'title': paper.title,
             'authors': [a.name for a in paper.authors],
             'year': paper.published.year,
-            'arxiv_id': arxiv_id
+            'arxiv_id': arxiv_id,
+            'doi': getattr(paper, 'doi', None),
         }
     except Exception as e:
         print(f"arXiv API 错误: {e}")
@@ -315,7 +322,8 @@ def verify_with_semantic_scholar(title: str, authors: Optional[List[str]] = None
             'title': paper.title,
             'authors': [a.name for a in paper.authors] if paper.authors else [],
             'year': paper.year,
-            'paperId': paper.paperId
+            'paperId': paper.paperId,
+            'doi': (getattr(paper, 'externalIds', None) or {}).get('DOI'),
         }
     except Exception as e:
         print(f"Semantic Scholar API 错误: {e}")
@@ -329,8 +337,9 @@ def verify_existence(entry: Dict) -> Tuple[bool, Optional[str], Optional[Dict]]:
         (exists, api_source, api_data)
     """
     # 策略 1: DOI 优先
-    if 'doi' in entry:
-        data = verify_with_crossref(entry['doi'])
+    doi = (entry.get('doi') or '').strip()
+    if doi:
+        data = verify_with_crossref(doi)
         if data and (
             (entry.get('title') and data.get('title'))
             or (entry.get('author') and data.get('authors'))
@@ -348,14 +357,14 @@ def verify_existence(entry: Dict) -> Tuple[bool, Optional[str], Optional[Dict]]:
 
         if arxiv_id:
             data = verify_with_arxiv(arxiv_id)
-            if data:
+            if data and (not doi or same_doi(doi, data.get('doi'))):
                 return True, 'arxiv', data
 
     # 策略 3: 通用搜索
     if 'title' in entry:
         authors = split_bibtex_authors(entry['author']) if 'author' in entry else None
         data = verify_with_semantic_scholar(entry['title'], authors)
-        if data:
+        if data and (not doi or same_doi(doi, data.get('doi'))):
             return True, 'semantic_scholar', data
 
     return False, None, None
