@@ -2,8 +2,10 @@
 """Record or compare the local files behind selected research claims."""
 
 import argparse
+import errno
 import hashlib
 import json
+import os
 import re
 import stat
 import sys
@@ -76,19 +78,45 @@ def index_claims(mapping):
     }
 
 
-def digest(root, name):
+def file_id(info):
+    return info.st_dev, info.st_ino
+
+
+def digest(root, name, seen, recording):
     path = root
     for part in name.split("/"):
         path = path / part
         if path.is_symlink():
-            raise ValueError(f"Symbolic links are unsupported: {name}")
-    if not stat.S_ISREG(path.stat().st_mode):
-        raise ValueError(f"Expected a regular file: {name}")
+            raise OSError(errno.EINVAL, "Symbolic links are unsupported")
+    info = path.stat()
+    if not stat.S_ISREG(info.st_mode):
+        raise OSError(errno.EINVAL, "Expected a regular file")
+    # Different spellings can name the same file on case-insensitive volumes.
+    if info.st_ino and file_id(info) in seen:
+        raise ValueError(f"Use one path per file: {name} aliases {seen[file_id(info)]}")
+    # At check time two previously distinct paths may now share an inode.
+    # Compare both against their original digests to retain each claim's impact.
+    if recording:
+        seen[file_id(info)] = name
     h = hashlib.sha256()
     with path.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def write_snapshot(path, snapshot):
+    stream = path.open("x", encoding="utf-8")
+    created = None
+    try:
+        with stream:
+            created = os.fstat(stream.fileno())
+            json.dump(snapshot, stream, indent=2)
+            stream.write("\n")
+    except OSError:
+        if created is not None and path.exists() and os.path.samestat(created, path.lstat()):
+            path.unlink()
+        raise
 
 
 def compare(action, map_path, lock_path):
@@ -105,8 +133,10 @@ def compare(action, map_path, lock_path):
 
     encoded = json.dumps(mapping, sort_keys=True).encode()
     map_hash = hashlib.sha256(encoded).hexdigest()
+    seen = {file_id(map_path.stat()): map_path.name}
     if action == "check":
         lock = read_json(lock_path)
+        seen[file_id(lock_path.stat())] = lock_path.name
         require_fields(lock, ["version", "map_sha256", "files"], "Snapshot")
         if lock["map_sha256"] != map_hash:
             raise ValueError("Evidence map changed since recording")
@@ -120,11 +150,10 @@ def compare(action, map_path, lock_path):
     changes = []
     for name, impact in index.items():
         try:
-            files[name] = digest(root, name)
-        except (OSError, ValueError) as error:
+            files[name] = digest(root, name, seen, action == "record")
+        except OSError as error:
             if action == "record":
-                detail = error.strerror if isinstance(error, OSError) else str(error)
-                raise ValueError(f"Cannot record {name}: {detail}") from error
+                raise ValueError(f"Cannot record {name}: {error.strerror}") from error
             reason = "missing" if isinstance(error, FileNotFoundError) else "unreadable"
         else:
             if action == "record" or files[name] == hashes[name]:
@@ -134,9 +163,7 @@ def compare(action, map_path, lock_path):
 
     if action == "record":
         snapshot = {"version": 1, "map_sha256": map_hash, "files": files}
-        with lock_path.open("x", encoding="utf-8") as stream:
-            json.dump(snapshot, stream, indent=2)
-            stream.write("\n")
+        write_snapshot(lock_path, snapshot)
         status = "recorded"
     else:
         status = "changed" if changes else "unchanged"

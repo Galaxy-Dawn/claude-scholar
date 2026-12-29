@@ -37,10 +37,10 @@ class EvidenceChangesTest(unittest.TestCase):
         for path in self.files:
             (self.root / path).write_bytes(b"before\n")
 
-    def invoke(self, action, code=0):
+    def invoke(self, action, code=0, **kwargs):
         result = subprocess.run(
             [sys.executable, "-B", str(TOOL), action, str(self.mapping), str(self.lock)],
-            cwd=self.root.parent, capture_output=True, encoding="utf-8", timeout=10,
+            cwd=self.root.parent, capture_output=True, encoding="utf-8", timeout=10, **kwargs,
         )
         self.assertEqual(result.returncode, code, result.stdout + result.stderr)
         response = json.loads(result.stdout)
@@ -165,6 +165,42 @@ class EvidenceChangesTest(unittest.TestCase):
                 self.mapping.write_text(json.dumps(self.data), encoding="utf-8")
                 self.invoke("record", 2)
                 self.assertFalse(self.lock.exists())
+
+    def test_aliases_cannot_track_the_map_or_double_count_a_file(self):
+        alias = self.root / "MAP.JSON"
+        if not alias.exists():
+            os.link(self.mapping, alias)
+        self.data["evidence"][WER][0] = alias.name
+        self.mapping.write_text(json.dumps(self.data), encoding="utf-8")
+        self.invoke("record", 2)
+        self.assertFalse(self.lock.exists())
+
+        os.link(self.root / SUMMARY, self.root / "copy.csv")
+        self.data["evidence"][WER] = [SUMMARY, "copy.csv"]
+        self.mapping.write_text(json.dumps(self.data), encoding="utf-8")
+        self.invoke("record", 2)
+        self.assertFalse(self.lock.exists())
+
+    @unittest.skipUnless(os.name == "posix", "Requires file size limits")
+    def test_failed_write_leaves_the_snapshot_path_available(self):
+        import resource
+
+        def limit_file_size():
+            resource.setrlimit(resource.RLIMIT_FSIZE, (50, 50))
+
+        self.invoke("record", 2, preexec_fn=limit_file_size)
+        self.assertFalse(self.lock.exists())
+        self.invoke("record")
+        self.invoke("check")
+
+    def test_distinct_inputs_linked_after_recording_keep_both_impacts(self):
+        self.invoke("record")
+        first, second = self.root / SUMMARY, self.root / "timing.csv"
+        first.write_bytes(b"rerun")
+        second.unlink()
+        os.link(first, second)
+        changes = self.invoke("check", 1)["changes"]
+        self.assertCountEqual([c["path"] for c in changes], [SUMMARY, "timing.csv"])
 
     @unittest.skipIf(os.name == "nt", "Creating symlinks may require extra privileges")
     def test_symlink_to_an_existing_project_file_is_rejected(self):

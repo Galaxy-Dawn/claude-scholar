@@ -31,7 +31,8 @@ and label claims so another reader can find them. This example tracks one compar
 List all relevant files, including inputs, code, parameters, contrary results and
 any figure being cited. Multiple claims can use one ID, and a claim can use several.
 Every ID must be used. Use regular files under the map directory and forward slashes.
-Avoid symlinks and colons. Keep the map and snapshot out of these lists.
+Avoid symlinks and colons. Use one spelling per file, including capitalization.
+Do not list aliases or hard links to the same file, the map or the snapshot.
 
 First check the actual run, method, units, values and claim wording. With permission
 to write, record that version once. Run from the project root with Python 3.
