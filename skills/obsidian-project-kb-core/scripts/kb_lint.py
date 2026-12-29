@@ -48,6 +48,8 @@ def main() -> None:
     binding = common.resolve_binding(repo_root, args.project_id or None)
 
     registry_check = run_json('kb_registry_check.py', repo_root, binding.project_id)
+    duplicate_ids = registry_check['duplicate_ids']
+    duplicate_paths = registry_check['duplicate_paths']
     link_check = run_json('kb_link_check.py', repo_root, binding.project_id)
     index_check = run_json('kb_index_check.py', repo_root, binding.project_id)
     canvas_check = run_json('kb_canvas_check.py', repo_root, binding.project_id)
@@ -115,6 +117,8 @@ def main() -> None:
         ('Broken links', 'pass' if link_check['broken_count'] == 0 else 'fail', link_check['broken_count']),
         ('Missing registry entries', 'pass' if not registry_check['missing_registry_entries'] else 'fail', len(registry_check['missing_registry_entries'])),
         ('Dangling registry entries', 'pass' if not registry_check['dangling_registry_entries'] else 'fail', len(registry_check['dangling_registry_entries'])),
+        ('Duplicate registry IDs', 'fail' if duplicate_ids else 'pass', len(duplicate_ids)),
+        ('Duplicate registry paths', 'fail' if duplicate_paths else 'pass', len(duplicate_paths)),
         ('Missing index entries', 'pass' if index_check['missing_count'] == 0 else 'warn', index_check['missing_count']),
         ('Canvas issues', 'pass' if canvas_check['issue_count'] == 0 else 'warn', canvas_check['issue_count']),
         ('Knowledge without sources', 'pass' if not knowledge_without_sources else 'warn', len(knowledge_without_sources)),
@@ -139,6 +143,8 @@ def main() -> None:
 
     add_issue_block('Missing Registry Entries', registry_check['missing_registry_entries'])
     add_issue_block('Dangling Registry Entries', registry_check['dangling_registry_entries'])
+    add_issue_block('Duplicate Registry IDs', [f"{rid} -> {', '.join(paths)}" for rid, paths in duplicate_ids.items()])
+    add_issue_block('Duplicate Registry Paths', [f"{path} -> {', '.join(ids)}" for path, ids in duplicate_paths.items()])
     add_issue_block('Broken Wikilinks', [f"{item['file']} -> {item['target']}" for item in link_check['broken_links']])
     add_issue_block('Missing Index Entries', index_check['missing_index_entries'])
     add_issue_block('Canvas Issues', [f"{item['file']} -> {item['issue']}" for item in canvas_check['canvas_issues']])
@@ -153,6 +159,8 @@ def main() -> None:
     fixes: list[str] = []
     if registry_check['missing_registry_entries']:
         fixes.append('Add registry rows for all missing canonical notes.')
+    if duplicate_ids or duplicate_paths:
+        fixes.append('Resolve duplicate IDs and paths in the active registry before syncing.')
     if link_check['broken_count']:
         fixes.append('Repair or remove broken wikilinks before the next sync.')
     if index_check['missing_count']:
@@ -175,6 +183,8 @@ def main() -> None:
         'lint_report': str(report_path),
         'broken_links': link_check['broken_count'],
         'missing_registry_entries': len(registry_check['missing_registry_entries']),
+        'duplicate_registry_ids': len(duplicate_ids),
+        'duplicate_registry_paths': len(duplicate_paths),
         'missing_index_entries': index_check['missing_count'],
         'knowledge_without_sources': len(knowledge_without_sources),
         'experiments_without_results': len(experiments_without_results),
