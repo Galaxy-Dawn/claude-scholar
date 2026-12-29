@@ -290,6 +290,7 @@ function clone(value) {
 
 function mergeMissing(existingValue, templateValue, pathParts, addedPaths) {
   if (existingValue === undefined) return clone(templateValue);
+  if (!existingValue || typeof existingValue !== 'object' || Array.isArray(existingValue)) return existingValue;
   if (templateValue === null || Array.isArray(templateValue) || typeof templateValue !== 'object') {
     return existingValue;
   }
@@ -421,16 +422,16 @@ if (template.mcpServers) {
       existing.mcpServers[key] = clone(value);
       continue;
     }
-    // A reinstall finds the entries of the last install already present. Keep them owned.
-    if (previousAddedMcpServers.has(key)) {
-      addedMcpServers.push(key);
-      continue;
-    }
     const previousPaths = Array.isArray(previousAddedMcpServerFields[key])
       ? previousAddedMcpServerFields[key].filter((dottedPath) => typeof dottedPath === 'string')
       : [];
     const addedPaths = [];
     existing.mcpServers[key] = mergeMissing(existing.mcpServers[key], value, [], addedPaths);
+    // Refill missing defaults even on reinstall. A customized server belongs to the user.
+    if (previousAddedMcpServers.has(key) && isDeepStrictEqual(existing.mcpServers[key], value)) {
+      addedMcpServers.push(key);
+      continue;
+    }
     const ownedPaths = [...new Set([...previousPaths, ...addedPaths])];
     if (ownedPaths.length > 0) {
       addedMcpServerFields[key] = ownedPaths;
@@ -444,7 +445,7 @@ if (template.enabledPlugins) {
     if (!(key in existing.enabledPlugins)) {
       existing.enabledPlugins[key] = value;
       addedEnabledPlugins.push(key);
-    } else if (previousAddedEnabledPlugins.has(key)) {
+    } else if (previousAddedEnabledPlugins.has(key) && isDeepStrictEqual(existing.enabledPlugins[key], value)) {
       addedEnabledPlugins.push(key);
     }
   }
