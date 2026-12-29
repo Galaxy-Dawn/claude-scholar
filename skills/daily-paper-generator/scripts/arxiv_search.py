@@ -41,9 +41,9 @@ def _in_time_window(date_text: str, months: int) -> bool:
 
 
 def _token_match(text: str, query: str) -> bool:
-    query_tokens = [t.lower() for t in re.split(r"\s+", query.strip()) if t.strip()]
+    query_tokens = [t.lower() for t in query.split() if t != "+"]
     if not query_tokens:
-        return True
+        return not query.strip()
     hay = text.lower()
     return all(tok in hay for tok in query_tokens)
 
@@ -106,7 +106,6 @@ def search_biorxiv(query: str, max_results: int = 50, months: int = 3) -> List[D
     start_date = (datetime.now() - timedelta(days=months * 30)).date()
 
     cursor = 0
-    page_size = 100
     papers: List[Dict] = []
 
     # bioRxiv API may reject future date ranges in environments with shifted system dates.
@@ -115,15 +114,14 @@ def search_biorxiv(query: str, max_results: int = 50, months: int = 3) -> List[D
     while True:
         probe_start = start_date - timedelta(days=shift_days)
         probe_end = end_date - timedelta(days=shift_days)
-        probe_url = (
+        window_url = (
             "https://api.biorxiv.org/details/biorxiv/"
-            f"{probe_start.isoformat()}/{probe_end.isoformat()}/0"
+            f"{probe_start.isoformat()}/{probe_end.isoformat()}"
         )
-        with urlopen(probe_url, timeout=30) as response:
+        with urlopen(f"{window_url}/0", timeout=30) as response:
             probe_payload = json.loads(response.read().decode("utf-8"))
-        status = (
-            probe_payload.get("messages", [{}])[0].get("status", "").strip().lower()
-        )
+        message = (probe_payload.get("messages") or [{}])[0]
+        status = message.get("status", "").strip().lower()
         if status != "not available at this time":
             break
         shift_days += 365
@@ -137,20 +135,19 @@ def search_biorxiv(query: str, max_results: int = 50, months: int = 3) -> List[D
             f"{probe_start.isoformat()} to {probe_end.isoformat()}"
         )
 
+    # The successful probe already contains the first page of results.
+    seen_versions = set()
+    previous_page = None
+    payload = probe_payload
     while len(papers) < max_results:
-        window_start = start_date - timedelta(days=shift_days)
-        window_end = end_date - timedelta(days=shift_days)
-        url = (
-            "https://api.biorxiv.org/details/biorxiv/"
-            f"{window_start.isoformat()}/{window_end.isoformat()}/{cursor}"
-        )
-        print(f"[bioRxiv] fetching: {url}")
-        with urlopen(url, timeout=30) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-
-        collection = payload.get("collection", [])
-        if not collection:
+        message = (payload.get("messages") or [{}])[0]
+        # A replay of an earlier page must not contribute duplicate papers.
+        if message.get("cursor") is not None and str(message["cursor"]) != str(cursor):
             break
+        collection = payload.get("collection", [])
+        if not collection or (message.get("cursor") is None and collection == previous_page):
+            break
+        previous_page = collection
 
         for item in collection:
             title = item.get("title", "").strip()
@@ -163,13 +160,16 @@ def search_biorxiv(query: str, max_results: int = 50, months: int = 3) -> List[D
             if not _in_time_window(published, months):
                 continue
 
-            author_text = item.get("authors", "")
-            authors = [a.strip() for a in re.split(r";|,", author_text) if a.strip()]
+            author_text = item.get("authors") or ""
+            authors = [a.strip() for a in author_text.split(";") if a.strip()]
             first_author = authors[0] if authors else "Unknown"
 
             doi = item.get("doi", "").strip()
             version = str(item.get("version", "1")).strip() or "1"
             if doi:
+                if (doi, version) in seen_versions:
+                    continue
+                seen_versions.add((doi, version))
                 link = f"https://www.biorxiv.org/content/{doi}v{version}"
             else:
                 link = item.get("url", "")
@@ -193,9 +193,23 @@ def search_biorxiv(query: str, max_results: int = 50, months: int = 3) -> List[D
             if len(papers) >= max_results:
                 break
 
-        if len(collection) < page_size:
+        if len(papers) >= max_results:
             break
-        cursor += page_size
+        cursor += len(collection)
+        try:
+            total = int(message["total"])
+        except (KeyError, TypeError, ValueError):
+            # Without a total, only a full details page suggests more records.
+            if len(collection) < 30:
+                break
+        else:
+            if cursor >= total:
+                break
+
+        url = f"{window_url}/{cursor}"
+        print(f"[bioRxiv] fetching: {url}")
+        with urlopen(url, timeout=30) as response:
+            payload = json.loads(response.read().decode("utf-8"))
 
     print(f"[bioRxiv] found {len(papers)} papers in last {months} month(s)")
     return papers
