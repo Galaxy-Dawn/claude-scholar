@@ -290,6 +290,7 @@ function clone(value) {
 
 function mergeMissing(existingValue, templateValue, pathParts, addedPaths) {
   if (existingValue === undefined) return clone(templateValue);
+  if (!existingValue || typeof existingValue !== 'object' || Array.isArray(existingValue)) return existingValue;
   if (templateValue === null || Array.isArray(templateValue) || typeof templateValue !== 'object') {
     return existingValue;
   }
@@ -320,6 +321,13 @@ function hookRecord(event, matcher, hook) {
 }
 
 const previousAddedHooks = Array.isArray(previousState.settings?.addedHooks) ? previousState.settings.addedHooks : [];
+const previousAddedMcpServers = new Set(Array.isArray(previousState.settings?.addedMcpServers) ? previousState.settings.addedMcpServers : []);
+const previousAddedMcpServerFields = previousState.settings?.addedMcpServerFields &&
+  typeof previousState.settings.addedMcpServerFields === 'object' &&
+  !Array.isArray(previousState.settings.addedMcpServerFields)
+  ? previousState.settings.addedMcpServerFields
+  : {};
+const previousAddedEnabledPlugins = new Set(Array.isArray(previousState.settings?.addedEnabledPlugins) ? previousState.settings.addedEnabledPlugins : []);
 const previousHookRecords = new Set(previousAddedHooks
   .filter((hook) => typeof hook?.event === 'string')
   .map((hook) => JSON.stringify(hookRecord(hook.event, hook.matcher || '*', hook))));
@@ -414,10 +422,19 @@ if (template.mcpServers) {
       existing.mcpServers[key] = clone(value);
       continue;
     }
+    const previousPaths = Array.isArray(previousAddedMcpServerFields[key])
+      ? previousAddedMcpServerFields[key].filter((dottedPath) => typeof dottedPath === 'string')
+      : [];
     const addedPaths = [];
     existing.mcpServers[key] = mergeMissing(existing.mcpServers[key], value, [], addedPaths);
-    if (addedPaths.length > 0) {
-      addedMcpServerFields[key] = addedPaths;
+    // Refill missing defaults even on reinstall. A customized server belongs to the user.
+    if (previousAddedMcpServers.has(key) && isDeepStrictEqual(existing.mcpServers[key], value)) {
+      addedMcpServers.push(key);
+      continue;
+    }
+    const ownedPaths = [...new Set([...previousPaths, ...addedPaths])];
+    if (ownedPaths.length > 0) {
+      addedMcpServerFields[key] = ownedPaths;
     }
   }
 }
@@ -427,6 +444,8 @@ if (template.enabledPlugins) {
   for (const [key, value] of Object.entries(template.enabledPlugins)) {
     if (!(key in existing.enabledPlugins)) {
       existing.enabledPlugins[key] = value;
+      addedEnabledPlugins.push(key);
+    } else if (previousAddedEnabledPlugins.has(key) && isDeepStrictEqual(existing.enabledPlugins[key], value)) {
       addedEnabledPlugins.push(key);
     }
   }
@@ -445,6 +464,15 @@ NODE
   if [ "$merge_status" -ne 0 ]; then
     warn "Auto-merge failed. Please manually copy settings from settings.json.template."
     return 0
+  fi
+
+  # settings.json still counts as created by Claude Scholar if the last install created it.
+  if [ -f "$STATE_FILE" ] && CLAUDE_PREVIOUS_INSTALL_STATE="$STATE_FILE" node -e "
+    try {
+      process.exit(JSON.parse(require('fs').readFileSync(process.env.CLAUDE_PREVIOUS_INSTALL_STATE, 'utf8')).settingsCreated === true ? 0 : 1);
+    } catch { process.exit(1); }
+  "; then
+    SETTINGS_CREATED=1
   fi
 
   info "Merged hooks/mcpServers/enabledPlugins into settings.json without touching env/model/API key fields."

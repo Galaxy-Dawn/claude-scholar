@@ -2,6 +2,7 @@
 set -euo pipefail
 
 CLAUDE_DIR="$HOME/.claude"
+SETTINGS_TEMPLATE="$(cd "$(dirname "$0")/.." && pwd)/settings.json.template"
 MANIFEST_FILE="$CLAUDE_DIR/.claude-scholar-manifest.txt"
 STATE_FILE="$CLAUDE_DIR/.claude-scholar-install-state"
 BACKUP_ROOT="$CLAUDE_DIR/.claude-scholar-backups"
@@ -121,7 +122,7 @@ cleanup_settings() {
     return 0
   fi
 
-  SETTINGS_PATH="$settings" STATE_PATH="$STATE_FILE" MANIFEST_PATH="$MANIFEST_FILE" node <<'NODE'
+  SETTINGS_TEMPLATE="$SETTINGS_TEMPLATE" SETTINGS_PATH="$settings" STATE_PATH="$STATE_FILE" MANIFEST_PATH="$MANIFEST_FILE" node <<'NODE'
 const fs = require('fs');
 const path = require('path');
 
@@ -130,6 +131,10 @@ const statePath = process.env.STATE_PATH;
 const settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
 const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
 const settingsCreated = Boolean(state.settingsCreated);
+const { isDeepStrictEqual } = require('util');
+// Match only shipped values. If the template is unavailable, preserve the user's settings.
+const templatePath = process.env.SETTINGS_TEMPLATE;
+const defaults = fs.existsSync(templatePath) ? JSON.parse(fs.readFileSync(templatePath, 'utf8')) : {};
 const addedHooks = Array.isArray(state.settings?.addedHooks) ? state.settings.addedHooks : [];
 const addedMcpServers = new Set(Array.isArray(state.settings?.addedMcpServers) ? state.settings.addedMcpServers : []);
 const addedMcpServerFields = state.settings?.addedMcpServerFields && typeof state.settings.addedMcpServerFields === 'object'
@@ -183,31 +188,25 @@ for (const hook of addedHooks) {
   ownedHookMatchers.set(key, sigs);
 }
 
-function pruneEmptyContainers(root, parts) {
-  for (let i = parts.length - 1; i > 0; i -= 1) {
-    const parent = parts.slice(0, i - 1).reduce((acc, key) => (acc && typeof acc === 'object') ? acc[key] : undefined, root);
-    const key = parts[i - 1];
-    if (!parent || typeof parent !== 'object') return;
-    const value = parent[key];
-    if (value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 0) {
-      delete parent[key];
-      continue;
-    }
-    return;
-  }
+function isRecord(value) {
+  return value && typeof value === 'object' && !Array.isArray(value);
 }
 
-function removeNestedPath(root, dottedPath) {
-  if (!root || typeof root !== 'object' || !dottedPath) return;
-  const parts = dottedPath.split('.').filter(Boolean);
-  if (parts.length === 0) return;
-  let current = root;
-  for (let i = 0; i < parts.length - 1; i += 1) {
-    current = current?.[parts[i]];
-    if (!current || typeof current !== 'object') return;
+// An installer-created section (e.g. env) may now also contain user settings.
+function removeDefault(current, stock, parts) {
+  if (!isRecord(current) || !isRecord(stock)) return;
+  const [key, ...rest] = parts;
+  if (!Object.hasOwn(current, key) || !Object.hasOwn(stock, key)) return;
+  if (rest.length) {
+    removeDefault(current[key], stock[key], rest);
+  } else if (isDeepStrictEqual(current[key], stock[key])) {
+    delete current[key];
+  } else if (isRecord(current[key]) && isRecord(stock[key])) {
+    for (const child of Object.keys(stock[key])) {
+      removeDefault(current[key], stock[key], [child]);
+    }
+    if (Object.keys(current[key]).length === 0) delete current[key];
   }
-  delete current[parts[parts.length - 1]];
-  pruneEmptyContainers(root, parts);
 }
 
 if (settings.hooks && typeof settings.hooks === 'object') {
@@ -236,20 +235,16 @@ if (settings.hooks && typeof settings.hooks === 'object') {
 
 if (settings.mcpServers && typeof settings.mcpServers === 'object') {
   for (const key of addedMcpServers) {
-    delete settings.mcpServers[key];
+    // Keep customized servers intact, including the command needed to run them.
+    if (isDeepStrictEqual(settings.mcpServers[key], defaults.mcpServers?.[key])) {
+      delete settings.mcpServers[key];
+    }
   }
   for (const [key, paths] of Object.entries(addedMcpServerFields)) {
     if (!(key in settings.mcpServers) || !Array.isArray(paths)) continue;
     for (const dottedPath of paths) {
-      removeNestedPath(settings.mcpServers[key], dottedPath);
-    }
-    if (
-      settings.mcpServers[key] &&
-      typeof settings.mcpServers[key] === 'object' &&
-      !Array.isArray(settings.mcpServers[key]) &&
-      Object.keys(settings.mcpServers[key]).length === 0
-    ) {
-      delete settings.mcpServers[key];
+      if (typeof dottedPath !== 'string' || !dottedPath) continue;
+      removeDefault(settings.mcpServers[key], defaults.mcpServers?.[key], dottedPath.split('.'));
     }
   }
   if (Object.keys(settings.mcpServers).length === 0) delete settings.mcpServers;
@@ -257,7 +252,7 @@ if (settings.mcpServers && typeof settings.mcpServers === 'object') {
 
 if (settings.enabledPlugins && typeof settings.enabledPlugins === 'object') {
   for (const key of addedEnabledPlugins) {
-    delete settings.enabledPlugins[key];
+    removeDefault(settings.enabledPlugins, defaults.enabledPlugins, [key]);
   }
   if (Object.keys(settings.enabledPlugins).length === 0) delete settings.enabledPlugins;
 }

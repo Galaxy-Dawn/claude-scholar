@@ -313,6 +313,84 @@ test_reinstall_keeps_owned_files_owned() {
   pass "reinstall preserves ownership of previously installed files"
 }
 
+test_reinstall_keeps_settings_ownership() {
+  local home
+  home="$(make_home)"
+  run_setup "$home"
+  run_setup "$home"
+  run_uninstall "$home"
+
+  test ! -f "$home/.claude/settings.json"
+
+  home="$(make_home)"
+  mkdir -p "$home/.claude"
+  printf '%s\n' '{"model": "opus", "mcpServers": {"zotero": {"command": "custom-zotero"}}}' > "$home/.claude/settings.json"
+  run_setup "$home"
+  run_setup "$home"
+  run_uninstall "$home"
+
+  python3 - "$home/.claude/settings.json" <<'PY'
+import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["model"] == "opus", data
+assert data["mcpServers"] == {"zotero": {"command": "custom-zotero"}}, data["mcpServers"]
+assert "enabledPlugins" not in data, data
+PY
+  pass "reinstall preserves ownership of settings entries"
+}
+
+test_reinstall_preserves_customized_settings() {
+  local home kind
+  for kind in new existing; do
+    home="$(make_home)"
+    mkdir -p "$home/.claude"
+    if [ "$kind" = existing ]; then
+      printf '%s\n' '{"mcpServers":{"zotero":{"command":"my-zotero"}}}' > "$home/.claude/settings.json"
+    fi
+    run_setup "$home"
+    python3 - "$home/.claude/settings.json" <<'PY'
+import json, sys
+from pathlib import Path
+path = Path(sys.argv[1])
+settings = json.loads(path.read_text())
+zotero = settings["mcpServers"]["zotero"]
+zotero["command"] = "my-zotero"
+zotero.pop("args")
+zotero["env"]["ZOTERO_LIBRARY_ID"] = "local-library"
+zotero["env"]["CUSTOM_FIELD"] = "local-only"
+settings["enabledPlugins"]["superpowers@claude-plugins-official"] = False
+path.write_text(json.dumps(settings))
+PY
+    run_setup "$home"
+    python3 - "$home/.claude/settings.json" <<'PY'
+import json, sys
+from pathlib import Path
+path = Path(sys.argv[1])
+settings = json.loads(path.read_text())
+assert settings["mcpServers"]["zotero"]["args"] == ["serve"]
+settings["mcpServers"]["streamable-mcp-server"]["url"] = "http://localhost:3210/my-service"
+settings["enabledPlugins"]["github@claude-plugins-official"] = False
+path.write_text(json.dumps(settings))
+assert "local-only" not in (path.parent / ".claude-scholar-install-state").read_text()
+PY
+    run_uninstall "$home"
+    python3 - "$home/.claude/settings.json" <<'PY'
+import json, sys
+settings = json.load(open(sys.argv[1], encoding="utf-8"))
+zotero = settings["mcpServers"]["zotero"]
+assert zotero["command"] == "my-zotero", zotero
+assert zotero["env"]["CUSTOM_FIELD"] == "local-only", zotero
+assert zotero["env"]["ZOTERO_LIBRARY_ID"] == "local-library", zotero
+assert settings["mcpServers"]["streamable-mcp-server"]["url"] == "http://localhost:3210/my-service"
+assert settings["enabledPlugins"] == {
+    "superpowers@claude-plugins-official": False,
+    "github@claude-plugins-official": False,
+}, settings["enabledPlugins"]
+PY
+  done
+  pass "reinstall and uninstall preserve edits to managed servers, nested fields and plugins"
+}
+
 test_legacy_install_upgrade_adopts_existing_files() {
   local home
   home="$(make_home)"
@@ -420,6 +498,8 @@ main() {
   test_state_records_direct_claude_targets
   test_identical_preexisting_file_is_not_owned
   test_reinstall_keeps_owned_files_owned
+  test_reinstall_keeps_settings_ownership
+  test_reinstall_preserves_customized_settings
   test_legacy_install_upgrade_adopts_existing_files
   test_overlapping_mcp_keys_do_not_trigger_legacy_adoption
 }
