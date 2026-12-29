@@ -16,45 +16,37 @@ let input = {};
 try {
   const stdinData = require('fs').readFileSync(0, 'utf8');
   if (stdinData.trim()) {
-    input = JSON.parse(stdinData);
+    input = JSON.parse(stdinData) || {};
   }
 } catch {
   // Use default empty object
 }
 
-const userPrompt = input.user_prompt || '';
+// UserPromptSubmit sends prompt. Keep compatibility with older callers.
+const userPrompt = typeof input.prompt === 'string' ? input.prompt
+  : typeof input.user_prompt === 'string' ? input.user_prompt : '';
 const cwd = input.cwd || process.cwd();
 
-// Check if it is a slash command (escape)
-if (userPrompt.startsWith('/')) {
-  // Distinguish commands from paths:
-  // - Commands: /commit, /update-github (no second slash after the first)
-  // - Paths: /Users/xxx, /path/to/file (contains path separators)
-  const rest = userPrompt.substring(1);
-  if (rest.includes('/')) {
-    // This is a path, continue with skill scanning
-  } else {
-    // This is a command, skip skill evaluation
-    console.log(JSON.stringify({ continue: true }));
-    process.exit(0);
-  }
+// Only inspect the first token: /review ./file is a command, /dir/file is a path.
+if (/^\/[^/\s]+(?:\s|$)/.test(userPrompt)) {
+  console.log(JSON.stringify({ continue: true }));
+  process.exit(0);
 }
 
 const homeDir = os.homedir();
 
 // Dynamically collect skill list
-function collectSkills() {
+function collectSkills(repoRoot) {
   const skills = [];
-  const skillsDir = path.join(homeDir, '.claude', 'skills');
 
-  // 1. Collect local skills
-  if (fs.existsSync(skillsDir)) {
-    const skillDirs = fs.readdirSync(skillsDir, { withFileTypes: true })
-      .filter(d => d.isDirectory())
-      .map(d => d.name);
-
-    for (const skillName of skillDirs) {
-      skills.push(skillName);
+  // 1. Collect user and project skills, including linked installations.
+  for (const base of new Set([homeDir, repoRoot, cwd])) {
+    const skillsDir = path.join(base, '.claude', 'skills');
+    if (!fs.existsSync(skillsDir)) continue;
+    for (const entry of fs.readdirSync(skillsDir, { withFileTypes: true })) {
+      if (entry.isDirectory() || (entry.isSymbolicLink() && fs.existsSync(path.join(skillsDir, entry.name, 'SKILL.md')))) {
+        skills.push(entry.name);
+      }
     }
   }
 
@@ -105,7 +97,7 @@ function collectSkills() {
 // Categorize skills into groups
 function categorizeSkills(skills) {
   const categories = {
-    'Research & Writing': /research|paper|writing|citation|review-response|rebuttal|post-acceptance|doc-coauthoring|latex|daily-paper|ml-paper|results-analysis|results-report|brainstorm/,
+    'Research & Writing': /research|paper|writing|citation|review-response|rebuttal|post-acceptance|doc-coauthoring|latex|daily-paper|ml-paper|results-analysis|results-report|publication-chart|brainstorm/,
     'Development': /coding|git|code-review|bug|architecture|verification|tdd|uv-package|webapp-testing|kaggle|driven-development|development-branch|planning|dispatching|executing|using-superpowers/,
     'Plugin Dev': /skill-|command-|hook-|mcp-|agent-identifier|plugin-structure/,
     'Design & UI': /frontend|ui-ux|web-design|canvas|brand|theme|algorithmic-art|slack-gif|figma/,
@@ -135,12 +127,29 @@ function categorizeSkills(skills) {
   return grouped;
 }
 
+function wantsPublicationChart(prompt) {
+  const subjects = [
+    /\b(heat[ -]?maps?|histograms?|(?:violin|scatter|box|forest|volcano|dot|line|bar|bubble)[ -]?(?:plots?|charts?))\b/i,
+    /\b(?:(?:publication|paper)(?:[ -](?:quality|ready))?|scientific|multi[ -]?panel) (?:figures?|charts?|plots?|tables?)\b/i,
+    /\b(?:figures?|charts?|plots?|tables?) (?:for|of) (?:my |a |the |our )?(?:paper|manuscript|publication)\b/i,
+    /热力?图|(?:小提琴|散点|箱线|森林|火山|折线|柱状|气泡|多面板|直方)图|三线表/,
+    /(?:论文|科研|科学|出版级)(?:插图|配图|图表|绘图|作图|用的图|图)/,
+  ];
+  if (/图注|图例|子图|论文|多面板/.test(prompt)) subjects.push(/张图(?:排成|拼成|组合)/);
+  // Check the words before the chart in its own clause, e.g. "a forest plot without a table".
+  const optOut = /\b(?:no|without|do not|don't|skip|what is|what are)\b.{0,30}$|(?:不要|不用|无需|不必|不画|(?<!分)别画|什么是).{0,12}$/i;
+  return prompt.split(/[,;.!?，；。！？\n]/).some(part => subjects.some(pattern => {
+    const index = part.search(pattern);
+    return index >= 0 && !optOut.test(part.slice(0, index));
+  }));
+}
+
 // Keyword-to-skill mapping for pre-matching
 // Note: \b doesn't work with CJK characters, so we use separate patterns
 // English keywords use \b for precision; Chinese keywords match without \b
 const KEYWORD_SKILL_MAP = [
-  { keywords: /\b(git|github|commit|push|pull|merge|rebase|branch|tag|stash|cherry.?pick|develop|master|main)\b|分支|合并|推送|提交代码|上传.*分支|主分支/i, skills: ['git-workflow'] },
-  { keywords: /\b(debug|bug|error|broken|failing|traceback|exception)\b|排查|调试|报错|出错|不工作/i, skills: ['bug-detective'] },
+  { keywords: /\b(git|github|commit|push|pull|merge|rebase|branch|tag|stash|cherry.?pick|develop|master|main(?! (?:figure|plot|chart|table)))\b|分支|合并|推送|提交代码|上传.*分支|主分支/i, skills: ['git-workflow'] },
+  { keywords: /\b(debug|bug|error(?![ -]bars?\b)|broken|failing|traceback|exception)\b|排查|调试|报错|出错|不工作/i, skills: ['bug-detective'] },
   { keywords: /\b(tdd|test.?driven)\b|写测试|测试驱动/i, skills: ['superpowers:test-driven-development'] },
   { keywords: /\b(code.?review|review code)\b|审查代码|代码审查/i, skills: ['code-review-excellence'] },
   { keywords: /\b(paper|manuscript|draft)\b|论文|写作|投稿/i, skills: ['ml-paper-writing'] },
@@ -174,14 +183,15 @@ function suggestSkills(prompt) {
       for (const s of skills) suggested.add(s);
     }
   }
+  if (wantsPublicationChart(prompt)) suggested.add('publication-chart-skill');
   return [...suggested];
 }
 
 // Generate skill list
-const SKILL_LIST = collectSkills();
+const binding = common.getProjectMemoryBinding(cwd);
+const SKILL_LIST = collectSkills(binding.repoRoot);
 const SKILL_GROUPS = categorizeSkills(SKILL_LIST);
 const suggestedSkills = suggestSkills(userPrompt);
-const binding = common.getProjectMemoryBinding(cwd);
 const isResearchPrompt = common.promptLooksResearchRelated(userPrompt);
 
 if (binding.bound && isResearchPrompt) {
@@ -198,7 +208,10 @@ if (binding.bound && isResearchPrompt) {
   }
 }
 
-const dedupedSuggestedSkills = [...new Set(suggestedSkills)];
+// Mandatory hints must use the discovered name, even on selective or plugin installs.
+const dedupedSuggestedSkills = [...new Set(suggestedSkills)]
+  .map(name => SKILL_LIST.includes(name) ? name : 'claude-scholar:' + name)
+  .filter(name => SKILL_LIST.includes(name));
 
 // Format grouped skills (skip empty groups)
 const groupedDisplay = Object.entries(SKILL_GROUPS)
