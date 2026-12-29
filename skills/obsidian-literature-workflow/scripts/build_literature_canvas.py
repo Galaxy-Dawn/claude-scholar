@@ -322,8 +322,6 @@ def collect_notes(folder: Path, folder_name: str, vault_root: Path, limit: int) 
 
 
 def looks_like_literature_knowledge(note: NoteRecord) -> bool:
-    if note.linked_papers and note.canvas_visibility != "hidden":
-        return True
     key = note.note_relpath.lower()
     if any(token in key for token in ("literature", "paper", "method", "survey", "gap", "related")):
         return True
@@ -338,28 +336,21 @@ def select_knowledge_notes(
         requested.update(note.linked_knowledge)
         requested.update(target for target in note.wikilinks if target.startswith("Knowledge/"))
 
-    selected: list[NoteRecord] = []
-    seen: set[str] = set()
+    # Prefer knowledge requested by a paper, then notes pointing back to a visible paper.
+    targets = {p.note_relpath[:-3] for p in papers}
+    targets.update(f"Sources/{p.note_relpath[:-3]}" for p in papers)
+    direct, reverse, fallback = [], [], []
     for note in all_knowledge:
-        note_key = note.note_relpath[:-3]
-        if note_key in requested:
-            selected.append(note)
-            seen.add(note_key)
-
-    if selected:
-        return selected[:KNOWLEDGE_LIMIT]
-
-    for note in all_knowledge:
-        note_key = note.note_relpath[:-3]
-        if note_key in seen:
+        if note.canvas_visibility == "hidden":
             continue
-        if looks_like_literature_knowledge(note):
-            selected.append(note)
-            seen.add(note_key)
-        if len(selected) >= KNOWLEDGE_LIMIT:
-            break
+        if note.note_relpath[:-3] in requested:
+            direct.append(note)
+        elif targets.intersection(note.linked_papers):
+            reverse.append(note)
+        elif looks_like_literature_knowledge(note):
+            fallback.append(note)
 
-    return selected[:KNOWLEDGE_LIMIT]
+    return (direct + reverse + ([] if direct else fallback))[:KNOWLEDGE_LIMIT]
 
 
 def layout_grid(index: int, columns: int, x0: int, y0: int) -> tuple[int, int]:
