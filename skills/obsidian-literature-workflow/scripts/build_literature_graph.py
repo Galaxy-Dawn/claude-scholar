@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import re
 import sys
 from dataclasses import dataclass
@@ -100,7 +101,8 @@ def mermaid_id(prefix: str, value: str) -> str:
     slug = re.sub(r'[^a-zA-Z0-9]+', '_', value).strip('_').lower()
     if not slug:
         slug = 'node'
-    return f'{prefix}_{slug[:48]}'
+    digest = hashlib.sha256(value.encode('utf-8')).hexdigest()[:12]
+    return f'{prefix}_{slug[:35]}_{digest}'
 
 
 def extract_wikilinks(text: str) -> tuple[str, ...]:
