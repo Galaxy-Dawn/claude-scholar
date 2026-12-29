@@ -36,6 +36,18 @@ def load(name: str):
 
 
 class CitationCommandTest(unittest.TestCase):
+    def test_comments_and_escaped_percent_in_both_readers(self) -> None:
+        tex = (r"% \citep{old}" "\n"
+               r"See \citet{live}. % \parencite{gone}" "\n"
+               r"50\% \cite{kept} \\% \cite{ignored}" "\n"
+               r"\citep% note" "\n" r"{next}")
+        expected = {"live", "kept", "next"}
+        self.assertEqual(set(load('format-checker').extract_latex_citations(tex)), expected)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'paper.tex'
+            path.write_text(tex, encoding='utf-8')
+            self.assertEqual(set(load('verify-citations').extract_latex_citations(str(path))), expected)
+
     def test_format_checker_reads_natbib_and_biblatex_commands(self) -> None:
         module = load('format-checker')
         self.assertEqual(set(module.extract_latex_citations(TEX)), KEYS)
