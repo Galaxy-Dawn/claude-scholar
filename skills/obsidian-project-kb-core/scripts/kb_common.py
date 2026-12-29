@@ -809,7 +809,7 @@ def registry_archive(project_root: Path, old_rel: str, archived_rel: str, reason
         'Title': removed_row.get('Title', Path(old_rel).stem.title()) if removed_row else Path(old_rel).stem.title(),
         'Old Path': wikilink(old_rel),
         'Archived Path': wikilink(archived_rel),
-        'Reason': reason,
+        'Reason': ' '.join(reason.splitlines()).replace('|', '｜'),
         'Archived At': now_iso(),
     }
     rows['Archive'].append(archive_row)
@@ -837,7 +837,7 @@ def registry_remove_path(project_root: Path, rel_path: str, reason: str = 'purge
             'Title': removed_row.get('Title', Path(rel_path).stem.title()) if removed_row else Path(rel_path).stem.title(),
             'Old Path': wikilink(rel_path),
             'Archived Path': '',
-            'Reason': reason,
+            'Reason': ' '.join(reason.splitlines()).replace('|', '｜'),
             'Archived At': now_iso(),
         })
     write_registry(project_root, rows)
