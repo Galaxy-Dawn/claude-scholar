@@ -40,6 +40,24 @@ class CitationAPIClientTest(unittest.TestCase):
         )
         self.search.return_value.results.return_value = iter([result])
 
+    def test_note_merges_preprint_doi_and_arxiv_versions(self):
+        note = 'arXiv:2411.10867, doi:10.48550/arXiv.2411.10867v1'
+        self.arxiv_result('2411.10867v2')
+        self.assertEqual(self.manager.verify_citation({'note': note}), (False, None, None))
+        self.search.assert_called_once_with(id_list=['2411.10867v1'])
+        self.arxiv_result('2411.10867v1')
+        self.assertTrue(self.manager.verify_citation({'note': note})[0])
+
+    def test_note_conflicts_stop_before_search(self):
+        for note in ('arXiv:2411.10867v2; doi:10.48550/arXiv.2411.10868v1',
+                     'arXiv:2411.10867v2; arXiv:2411.10867v3',
+                     'doi:10.48550/arXiv.2411.10867v2; doi:10.48550/arXiv.2411.10867v1'):
+            with self.subTest(note=note):
+                self.assertEqual(self.manager.verify_citation({'note': note, 'title': 'Sample'}), (False, None, None))
+                self.assertIsNone(self.manager.arxiv.extract_arxiv_id(note))
+        self.search.assert_not_called()
+        self.scholar.search_paper.assert_not_called()
+
     def test_note_preserves_version_in_request(self):
         self.scholar.search_paper.return_value = [paper('Sample', ArXiv='2411.10868')]
         for note in ('参见 arXiv:2411.10867v11的补充材料。', '参见arXiv：2411.10867v11的摘要',
