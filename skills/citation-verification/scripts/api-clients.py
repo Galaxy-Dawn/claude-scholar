@@ -57,20 +57,22 @@ def _matches_arxiv_id(requested, actual):
     return actual is not None and _merge_arxiv_ids(requested, actual) == actual
 
 
-def _note_id(text, allow_bare=True):
+def _note_ids(text, allow_bare=True):
     if not isinstance(text, str):
-        return None
+        return []
     # 英文标识符边界允许版本号紧邻中文。
     prefix = r'(?ai:\barxiv(?:\s*[:：]\s*|\.org/(?:abs|pdf|html)/))'
     identifier = rf'({_ARXIV_ID})(?![A-Za-z0-9_])'
     # 先单独识别预印本 DOI，避免在其他 DOI 的后缀中匹配编号。
-    doi = re.search(r'(?a:\b)' + _ARXIV_DOI + identifier + r'(?![./-][A-Za-z0-9])', text)
+    doi_pattern = r'(?a:\b)' + _ARXIV_DOI + identifier + r'(?![./-][A-Za-z0-9])'
+    ids = [m[1] for m in re.finditer(doi_pattern, text)]
     text = re.sub(r'(?a:\b)10\.[0-9]{4,9}/[^\s,;，；。]+', ' ', text)
-    match = re.search(prefix + identifier, text) or doi
-    if not match:
-        match = (re.search(r'(?<![\w./-])' + identifier, text) if allow_bare
-                 else re.fullmatch(identifier, text.strip()))
-    return match[1] if match else None
+    ids.extend(m[1] for m in re.finditer(prefix + identifier, text))
+    if ids:
+        return ids
+    match = (re.search(r'(?<![\w./-])' + identifier, text) if allow_bare
+             else re.fullmatch(identifier, text.strip()))
+    return [match[1]] if match else []
 
 
 class RateLimiter:
@@ -339,7 +341,7 @@ class ArXivClient(APIClient):
         Returns:
             arXiv ID,如果未找到则返回 None
         """
-        return _note_id(text)
+        return _merge_arxiv_ids(*_note_ids(text)) or None
 
 
 class SemanticScholarClient(APIClient):
@@ -484,8 +486,8 @@ class CitationAPIManager:
             return False, None, None
         doi, explicit = (doi or '').strip(), (explicit or '').strip()
         doi_id = _arxiv_doi_id(doi)
-        note_id = _note_id(citation_info.get('note'), allow_bare=not (explicit or doi_id))
-        arxiv_id = _merge_arxiv_ids(explicit, doi_id, note_id)
+        note_ids = _note_ids(citation_info.get('note'), allow_bare=not (explicit or doi_id))
+        arxiv_id = _merge_arxiv_ids(explicit, doi_id, *note_ids)
         if arxiv_id is None:
             return False, None, None
 
