@@ -354,6 +354,7 @@ def query_context(binding: common.Binding, kind: str, query: str) -> dict[str, A
 
 def replace_links_in_text(content: str, old_rel: str, new_rel: str | None) -> str:
     if new_rel is not None:
+        content = common.replace_paper_references(content, old_rel, new_rel)
         return common.replace_wikilinks(content, old_rel, new_rel)
 
     old_variants = {old_rel, old_rel[:-3] if old_rel.endswith('.md') else old_rel}
