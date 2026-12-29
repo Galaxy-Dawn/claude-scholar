@@ -26,14 +26,23 @@ def main() -> None:
     repo_root = common.find_repo_root(Path(args.cwd).expanduser().resolve())
     binding = common.resolve_binding(repo_root, args.project_id or None)
     issues: list[dict[str, str]] = []
-    for canvas_path in sorted((binding.project_root / 'Maps').glob('*.canvas')):
+    for canvas_path in sorted((binding.project_root / 'Maps').rglob('*.canvas')):
+        if not canvas_path.is_file():
+            continue
         rel = str(canvas_path.relative_to(binding.project_root)).replace(os.sep, '/')
         try:
             data = json.loads(canvas_path.read_text(encoding='utf-8'))
         except Exception as exc:
             issues.append({'file': rel, 'issue': f'invalid-json: {exc}'})
             continue
-        for node in data.get('nodes', []):
+        nodes = data.get('nodes', []) if isinstance(data, dict) else None
+        if not isinstance(nodes, list):
+            issues.append({'file': rel, 'issue': 'invalid-canvas-structure'})
+            continue
+        for node in nodes:
+            if not isinstance(node, dict):
+                issues.append({'file': rel, 'issue': 'invalid-node'})
+                continue
             if node.get('type') != 'file':
                 continue
             file_ref = str(node.get('file', '')).strip()

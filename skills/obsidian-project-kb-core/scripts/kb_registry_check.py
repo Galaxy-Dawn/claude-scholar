@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -28,23 +27,25 @@ def main() -> None:
     rels = common.scan_canonical_relpaths(binding.project_root)
     rows = common.parse_registry_md(common.registry_path(binding.project_root))
 
-    active_entries: list[tuple[str, str]] = []
-    ids: dict[str, list[str]] = {}
+    path_ids: dict[str, list[str]] = {}
+    id_paths: dict[str, list[str]] = {}
     for section, entries in rows.items():
         if section == 'Archive':
             continue
         for row in entries:
             link = row.get('Path', '')
-            active_entries.append((section, link))
             rid = row.get('ID', '')
+            if link:
+                path_ids.setdefault(link, []).append(rid)
             if rid:
-                ids.setdefault(rid, []).append(link)
+                id_paths.setdefault(rid, []).append(link)
 
     desired = {common.wikilink(rel) for rel in rels}
-    registered = {link for _, link in active_entries if link}
+    registered = set(path_ids)
     missing = sorted(rel for rel in rels if common.wikilink(rel) not in registered)
     dangling = sorted(link for link in registered if link not in desired)
-    duplicate_ids = {rid: paths for rid, paths in ids.items() if len(paths) > 1}
+    duplicate_ids = {rid: paths for rid, paths in id_paths.items() if len(paths) > 1}
+    duplicate_paths = {link: owners for link, owners in path_ids.items() if len(owners) > 1}
 
     payload = {
         'project_id': binding.project_id,
@@ -54,7 +55,8 @@ def main() -> None:
         'missing_registry_entries': missing,
         'dangling_registry_entries': dangling,
         'duplicate_ids': duplicate_ids,
-        'coverage_ok': not missing and not dangling and not duplicate_ids,
+        'duplicate_paths': duplicate_paths,
+        'coverage_ok': not missing and not dangling and not duplicate_ids and not duplicate_paths,
     }
     print(json.dumps(payload, ensure_ascii=False, indent=2))
 
