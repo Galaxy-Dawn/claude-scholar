@@ -152,8 +152,14 @@ def extract_latex_citations(tex_file: str) -> List[str]:
         with open(tex_file, 'r', encoding='utf-8') as f:
             content = f.read()
 
-        # 匹配 \cite{...} 命令
-        cite_pattern = r'\\cite(?:\[[^\]]*\])?\{([^}]+)\}'
+        # LaTeX、natbib 和 biblatex 的单组引用命令，支持星号及前后注。
+        cite_pattern = (
+            r'\\(?:[Cc]ite(?:p|t|alp|alt|author|year|yearpar|num)?'
+            r'|[Pp]arencite|[Tt]extcite|[Aa]utocite|[Ff]ootcite|[Ss]martcite|supercite|fullcite)'
+            r'\*?(?:\s*\[[^\]]*\]){0,2}\s*\{([^}]+)\}'
+        )
+        # Preserve escaped backslashes and percent signs before dropping TeX comments.
+        content = re.sub(r'(\\[\\%])|%[^\r\n]*', r'\1', content)
         citations = re.findall(cite_pattern, content)
 
         # 展开多个引用
@@ -251,6 +257,34 @@ def check_citation_consistency(tex_keys: List[str], bib_keys: List[str]) -> Dict
 # Layer 2: Existence Verification (存在性验证)
 # ============================================================================
 
+def normalize_crossref_work(work: Dict) -> Dict:
+    """把 CrossRef 的列表标题、作者对象和日期转换为通用字段，缺失的字段不参与评分"""
+    data = {}
+    titles = work.get('title')
+    if titles and titles[0]:
+        data['title'] = titles[0]
+    authors = []
+    for author in work.get('author') or []:
+        name = ' '.join(filter(None, (author.get('given'), author.get('family')))) or author.get('name')
+        if name:
+            authors.append(name)
+    if authors:
+        data['authors'] = authors
+    # A matching year alone would otherwise receive a perfect normalized score.
+    if not data:
+        return {}
+    for key in ('issued', 'published'):
+        parts = (work.get(key) or {}).get('date-parts')
+        if parts and parts[0] and parts[0][0]:
+            data['year'] = parts[0][0]
+            break
+    return data
+
+
+def same_doi(requested: str, actual: object) -> bool:
+    return isinstance(actual, str) and bool(requested.strip()) and requested.strip().casefold() == actual.strip().casefold()
+
+
 def verify_with_crossref(doi: str) -> Optional[Dict]:
     """通过 CrossRef API 验证 DOI"""
     try:
@@ -258,7 +292,10 @@ def verify_with_crossref(doi: str) -> Optional[Dict]:
         response = requests.get(url, timeout=10)
         if response.status_code == 200:
             data = response.json()
-            return data.get('message')
+            work = data.get('message')
+            if not isinstance(work, dict) or not same_doi(doi, work.get('DOI')):
+                return None
+            return normalize_crossref_work(work) or None
         return None
     except Exception as e:
         print(f"CrossRef API 错误: {e}")
@@ -274,7 +311,8 @@ def verify_with_arxiv(arxiv_id: str) -> Optional[Dict]:
             'title': paper.title,
             'authors': [a.name for a in paper.authors],
             'year': paper.published.year,
-            'arxiv_id': arxiv_id
+            'arxiv_id': arxiv_id,
+            'doi': getattr(paper, 'doi', None),
         }
     except Exception as e:
         print(f"arXiv API 错误: {e}")
@@ -296,7 +334,8 @@ def verify_with_semantic_scholar(title: str, authors: Optional[List[str]] = None
             'title': paper.title,
             'authors': [a.name for a in paper.authors] if paper.authors else [],
             'year': paper.year,
-            'paperId': paper.paperId
+            'paperId': paper.paperId,
+            'doi': (getattr(paper, 'externalIds', None) or {}).get('DOI'),
         }
     except Exception as e:
         print(f"Semantic Scholar API 错误: {e}")
@@ -310,9 +349,13 @@ def verify_existence(entry: Dict) -> Tuple[bool, Optional[str], Optional[Dict]]:
         (exists, api_source, api_data)
     """
     # 策略 1: DOI 优先
-    if 'doi' in entry:
-        data = verify_with_crossref(entry['doi'])
-        if data:
+    doi = (entry.get('doi') or '').strip()
+    if doi:
+        data = verify_with_crossref(doi)
+        if data and (
+            (entry.get('title') and data.get('title'))
+            or (entry.get('author') and data.get('authors'))
+        ):
             return True, 'crossref', data
 
     # 策略 2: arXiv ID
@@ -326,14 +369,14 @@ def verify_existence(entry: Dict) -> Tuple[bool, Optional[str], Optional[Dict]]:
 
         if arxiv_id:
             data = verify_with_arxiv(arxiv_id)
-            if data:
+            if data and (not doi or same_doi(doi, data.get('doi'))):
                 return True, 'arxiv', data
 
     # 策略 3: 通用搜索
     if 'title' in entry:
-        authors = entry.get('author', '').split(' and ') if 'author' in entry else None
+        authors = split_bibtex_authors(entry['author']) if 'author' in entry else None
         data = verify_with_semantic_scholar(entry['title'], authors)
-        if data:
+        if data and (not doi or same_doi(doi, data.get('doi'))):
             return True, 'semantic_scholar', data
 
     return False, None, None
@@ -363,8 +406,24 @@ def match_title(title1: str, title2: str, threshold: float = 0.85) -> Dict:
     }
 
 
+def split_bibtex_authors(field: str) -> List[str]:
+    """按顶层的 and 拆分 BibTeX 作者列表，允许换行，保留花括号内的机构名"""
+    names, depth, start = [], 0, 0
+    for match in re.finditer(r'[{}]|\s+and\s+', field, re.IGNORECASE):
+        token = match.group()
+        if token in '{}':
+            depth += 1 if token == '{' else -1
+        elif depth == 0:
+            names.append(field[start:match.start()])
+            start = match.end()
+    names.append(field[start:])
+    return [name.strip() for name in names if name.strip()]
+
+
 def normalize_author_name(name: str) -> str:
     """标准化作者名"""
+    if name.startswith('{') and name.endswith('}'):
+        name = name[1:-1]
     parts = name.replace(',', '').split()
     return ' '.join(sorted(parts)).lower()
 
@@ -421,7 +480,7 @@ def calculate_match_score(entry: Dict, api_data: Dict, threshold: float) -> floa
 
     # 作者匹配
     if 'author' in entry and 'authors' in api_data:
-        entry_authors = entry['author'].split(' and ')
+        entry_authors = split_bibtex_authors(entry['author'])
         result = match_authors(entry_authors, api_data['authors'])
         scores['authors'] = result['similarity']
 
