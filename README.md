@@ -505,6 +505,7 @@ Conference preparation and research promotion after acceptance.
 |---|---|---|
 | Skill | `post-acceptance` | Support talks, posters, and research promotion after acceptance. |
 | Command | `/presentation` | Generate presentation structure and speaking guidance for the accepted work. |
+| Skill | [`research-ppt`](./skills/research-ppt/SKILL.md) | Ask `/presentation` for a `.pptx` to get editable slides with sources and speaker notes. [Set up the local renderer](./skills/research-ppt/references/setup.md). |
 | Command | `/poster` | Organize the work into poster-ready content and layout guidance. |
 | Command | `/promote` | Draft public-facing promotion content such as summaries, posts, or threads. |
 

@@ -495,6 +495,7 @@ Skill で共有されます。`scripts/setup.sh` を再実行しても保持さ�
 |---|---|---|
 | Skill | `post-acceptance` | アクセプト後の発表、ポスター、研究プロモーションをサポート |
 | Command | `/presentation` | アクセプトされた研究の発表構成とスピーキングガイダンスを生成 |
+| Skill | [`research-ppt`](./skills/research-ppt/SKILL.md) | `/presentation` で `.pptx` 形式を指定すると、各ページに出典と発表者ノートが付いた編集可能なスライドを生成します。[ローカルエンジンの設定](./skills/research-ppt/references/setup.md)。 |
 | Command | `/poster` | 研究内容をポスター用コンテンツとレイアウトガイダンスに整理 |
 | Command | `/promote` | サマリー、投稿、スレッドなどの外部向けプロモーションコンテンツを作成 |
 
