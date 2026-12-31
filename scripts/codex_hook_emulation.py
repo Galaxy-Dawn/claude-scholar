@@ -12,19 +12,47 @@ from pathlib import Path
 from typing import Iterable
 
 BLOCK_PATTERNS = [
-    re.compile(r"\brm\s+-rf\s+/$"),
-    re.compile(r"\bdd\s+if=/dev/zero\b"),
-    re.compile(r"\bmkfs(\.|\s)"),
-    re.compile(r":\(\)\s*\{\s*:\|:\s*&\s*\};:"),
+    (re.compile(r"\bdd\s+if=/dev/zero\b"), "dd reading from /dev/zero"),
+    (re.compile(r"\bmkfs(\.|\s)"), "mkfs filesystem format"),
+    (re.compile(r":\(\)\s*\{\s*:\|:\s*&\s*\};:"), "shell fork bomb"),
 ]
 
 CONFIRM_PATTERNS = [
-    (re.compile(r"\bgit\s+push\b.*\s--force(?!-with-lease)"), "force push rewrites remote history"),
-    (re.compile(r"\bgit\s+reset\s+--hard\b"), "git reset --hard discards local changes"),
+    (re.compile(r"(?<![\w.-])git\s+reset\s+--hard\b"), "git reset --hard discards local changes"),
     (re.compile(r"\bchmod\s+777\b"), "chmod 777 is overly permissive"),
-    (re.compile(r"\b(drop|truncate)\b", re.IGNORECASE), "destructive SQL operation"),
+    (
+        re.compile(r"\bdrop\s+(?:database|schema|table|column|view|index|user|role)\b", re.IGNORECASE),
+        "destructive SQL operation",
+    ),
+    (re.compile(r"\btruncate\s+table\b", re.IGNORECASE), "destructive SQL operation"),
+    # The bare words are common in file names and messages, so they count only next to a SQL client.
+    (
+        re.compile(
+            r"(?<![\w.-])(?:psql|mysql|mariadb|sqlite3|duckdb|sqlcmd|clickhouse-client)\b.*\b(?:drop|truncate)\b",
+            re.IGNORECASE,
+        ),
+        "destructive SQL operation",
+    ),
     (re.compile(r"\bdelete\s+from\b", re.IGNORECASE), "SQL delete operation"),
 ]
+
+RM_BLOCK_FORCE_TARGETS = (
+    re.compile(r"^/$"),
+    re.compile(r"^/home/[^/\s]*/?$"),
+    re.compile(r"^/Users/[^/\s]*/?$"),
+)
+
+RM_BLOCK_RECURSIVE_TARGETS = (
+    re.compile(r"^/(etc|usr|bin|sbin)(/|$)"),
+)
+
+RM_START_RE = re.compile(r"(?<![\w.-])rm\s+", re.ASCII)
+COMMAND_SEGMENT_SPLIT_RE = re.compile(r"[;|)\r\n`]|(?<!>)&")
+LINE_CONTINUATION_RE = re.compile(r"\\\r?\n")
+REDIRECT_TOKEN_RE = re.compile(r"^\d*(>>?|<)$")
+GIT_PUSH_RE = re.compile(r"(?<![\w.-])git\s+push\b")
+GIT_CLEAN_RE = re.compile(r"(?<![\w.-])git\s+clean\b")
+SHORT_FLAG_RE = re.compile(r"^-[a-zA-Z]+$")
 
 SENSITIVE_PATH_MARKERS = (
     "/etc/",
@@ -274,12 +302,128 @@ def recent_todo_candidates(root: Path | None, limit: int = 5) -> list[str]:
     return [str(path.relative_to(root)) for _, path in candidates[:limit]]
 
 
+def inspect_rm_invocations(command: str) -> list[tuple[bool, bool, bool, list[str]]]:
+    invocations: list[tuple[bool, bool, bool, list[str]]] = []
+    source = LINE_CONTINUATION_RE.sub(" ", command)
+    for match in RM_START_RE.finditer(source):
+        segment = COMMAND_SEGMENT_SPLIT_RE.split(source[match.end():], maxsplit=1)[0]
+        tokens = segment.strip().split()
+        recursive = False
+        force = False
+        no_preserve_root = False
+        after_double_dash = False
+        targets: list[str] = []
+
+        token_iter = iter(tokens)
+        for token in token_iter:
+            if token.startswith("#"):
+                break
+            if REDIRECT_TOKEN_RE.match(token):
+                next(token_iter, None)
+                continue
+            if not after_double_dash and token == "--":
+                after_double_dash = True
+                continue
+            if not after_double_dash and token.startswith("--"):
+                if token == "--recursive":
+                    recursive = True
+                elif token == "--force":
+                    force = True
+                elif token == "--no-preserve-root":
+                    no_preserve_root = True
+                continue
+            if not after_double_dash and token.startswith("-") and len(token) > 1:
+                if "r" in token or "R" in token:
+                    recursive = True
+                if "f" in token:
+                    force = True
+                continue
+            targets.append(token)
+
+        invocations.append((recursive, force, no_preserve_root, targets))
+    return invocations
+
+
+def find_catastrophic_rm_reasons(command: str) -> list[str]:
+    reasons: list[str] = []
+    for recursive, force, no_preserve_root, targets in inspect_rm_invocations(command):
+        if no_preserve_root:
+            reason = "blocked pattern: rm with --no-preserve-root"
+            if reason not in reasons:
+                reasons.append(reason)
+        for target in targets:
+            if recursive and force and any(p.search(target) for p in RM_BLOCK_FORCE_TARGETS):
+                reason = "blocked pattern: recursive forced rm targeting root or home directory"
+                if reason not in reasons:
+                    reasons.append(reason)
+            if recursive and any(p.search(target) for p in RM_BLOCK_RECURSIVE_TARGETS):
+                reason = "blocked pattern: recursive rm targeting system directory"
+                if reason not in reasons:
+                    reasons.append(reason)
+    return reasons
+
+
+def is_risky_rm(command: str) -> bool:
+    return any(recursive or force for recursive, force, _, _ in inspect_rm_invocations(command))
+
+
+def split_commands(command: str) -> list[str]:
+    source = LINE_CONTINUATION_RE.sub(" ", command)
+    return COMMAND_SEGMENT_SPLIT_RE.split(source)
+
+
+def is_force_git_push(segment: str) -> bool:
+    match = GIT_PUSH_RE.search(segment)
+    if not match:
+        return False
+    tokens = segment[match.end():].strip().split()
+    after_double_dash = False
+    for raw in tokens:
+        token = raw.rstrip("\"'")
+        if not after_double_dash and token == "--":
+            after_double_dash = True
+            continue
+        if not after_double_dash and token.startswith("--"):
+            if token == "--force" or (
+                token.startswith("--force-")
+                and token != "--force-with-lease"
+                and not token.startswith("--force-with-lease=")
+            ):
+                return True
+            continue
+        if not after_double_dash and SHORT_FLAG_RE.match(token) and "f" in token[1:]:
+            return True
+    return False
+
+
+def is_force_git_clean(segment: str) -> bool:
+    match = GIT_CLEAN_RE.search(segment)
+    if not match:
+        return False
+    tokens = segment[match.end():].strip().split()
+    for raw in tokens:
+        token = raw.rstrip("\"'")
+        if token == "--":
+            break
+        if token.startswith("--"):
+            if token == "--force":
+                return True
+            continue
+        if SHORT_FLAG_RE.match(token) and "f" in token[1:]:
+            return True
+    return False
+
+
 def classify_command(command: str) -> tuple[str, list[str]]:
-    normalized = " ".join(command.split())
+    source = LINE_CONTINUATION_RE.sub(" ", command)
+    normalized = " ".join(source.split())
     issues: list[str] = []
-    for pattern in BLOCK_PATTERNS:
+
+    for reason in find_catastrophic_rm_reasons(command):
+        issues.append(reason)
+    for pattern, reason in BLOCK_PATTERNS:
         if pattern.search(normalized):
-            issues.append(f"blocked pattern: {pattern.pattern}")
+            issues.append(f"blocked pattern: {reason}")
     for marker in SENSITIVE_PATH_MARKERS:
         if marker in normalized:
             issues.append(f"touches sensitive path marker: {marker}")
@@ -288,7 +432,21 @@ def classify_command(command: str) -> tuple[str, list[str]]:
 
     confirmations: list[str] = []
     for pattern, reason in CONFIRM_PATTERNS:
-        if pattern.search(normalized):
+        if pattern.search(normalized) and reason not in confirmations:
+            confirmations.append(reason)
+    for segment in split_commands(command):
+        normalized_segment = " ".join(segment.split())
+        if is_force_git_push(normalized_segment):
+            reason = "force push rewrites remote history"
+            if reason not in confirmations:
+                confirmations.append(reason)
+        if is_force_git_clean(normalized_segment):
+            reason = "git clean with --force/-f deletes untracked files"
+            if reason not in confirmations:
+                confirmations.append(reason)
+    if is_risky_rm(command):
+        reason = "recursive or forced rm can delete files broadly"
+        if reason not in confirmations:
             confirmations.append(reason)
     if any(issue.startswith("touches sensitive path marker") for issue in issues):
         confirmations.extend(issues)
