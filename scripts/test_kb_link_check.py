@@ -99,6 +99,81 @@ class LinkCheckTest(unittest.TestCase):
         )
         self.assertEqual(self.broken_links(body), ["spec.pdf", "loss-curve.png", "Sources/Papers/Gone"])
 
+    def test_code_samples_are_ignored_while_real_broken_links_are_reported(self):
+        body = (
+            "# LR sweep\n\n"
+            "Based on [[Sources/Papers/Foo]]. Follow-up: [[Experiments/Gone]].\n\n"
+            "```python\n"
+            "subset = df[['loss', 'accuracy']]\n"
+            "first_and_third = logits[[0, 2]]\n"
+            "```\n\n"
+            "```bash\n"
+            "if [[ -f results.csv ]]; then python plot.py; fi\n"
+            "```\n\n"
+            "Select the seed column with `df[['seed']]`.\n"
+        )
+        self.assertEqual(self.broken_links(body), ["Experiments/Gone"])
+
+        after_fence = (
+            "```python\n"
+            "x = df[['a']]\n"
+            "```\n"
+            "See [[Experiments/AfterFence]].\n"
+        )
+        self.assertEqual(self.broken_links(after_fence), ["Experiments/AfterFence"])
+
+    def test_tilde_fence_ignores_code_and_requires_matching_length(self):
+        body = (
+            "~~~~python\n"
+            "~~~\n"
+            "nested = df[['InsideTilde']]\n"
+            "~~~~\n"
+            "After tilde: [[Experiments/AfterTilde]].\n"
+        )
+        self.assertEqual(self.broken_links(body), ["Experiments/AfterTilde"])
+
+    def test_fence_inside_list_items_and_quotes_ends_where_the_block_ends(self):
+        blocks = {
+            "bullet": "- ```python\n  df[['Code']]\n  ```\n",
+            "numbered": "1. ```bash\n   [[ -f Code ]]\n   ```\n",
+            "nested": "- step\n    - ~~~\n      a[[0]]\n      ~~~\n",
+            "closing fence not indented": "- ```python\ndf[['Code']]\n```\n",
+            "callout": "> [!note]\n> ```py\n> a[[0]]\n> ```\n",
+            "quote without a closing fence": "> ```\n> a[[0]]\n",
+        }
+        for name, block in blocks.items():
+            with self.subTest(block=name):
+                self.assertEqual(self.broken_links(f"{block}\nSee [[Experiments/After]].\n"), ["Experiments/After"])
+
+    def test_unclosed_fence_ignores_remaining_lines(self):
+        body = (
+            "Before fence: [[Experiments/Before]].\n\n"
+            "```python\n"
+            "df[['InsideUnclosed']]\n"
+            "if [[ -f missing.csv ]]; then echo nope; fi\n"
+        )
+        self.assertEqual(self.broken_links(body), ["Experiments/Before"])
+
+    def test_inline_code_with_double_backticks_containing_single_backtick_is_ignored(self):
+        body = (
+            "Use `` `df[['DoubleBacktick']]` `` here, "
+            "and ```[[TripleInline]]``` at line start, "
+            "then [[Experiments/OutsideSpan]].\n"
+        )
+        self.assertEqual(self.broken_links(body), ["Experiments/OutsideSpan"])
+
+    def test_table_cells_and_blockquotes_still_check_wikilinks(self):
+        body = (
+            "| Paper | Status |\n"
+            "|---|---|\n"
+            "| [[Sources/Papers/Foo\\|Foo]] | [[Sources/Papers/TableGone\\|Gone]] |\n\n"
+            "> Valid [[Foo]] and broken [[Knowledge/QuoteGone]].\n"
+        )
+        self.assertEqual(
+            self.broken_links(body),
+            ["Sources/Papers/TableGone", "Knowledge/QuoteGone"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
