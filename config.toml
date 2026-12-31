@@ -37,7 +37,7 @@ key = "oauth/kimi-code"
 
 [[hooks]]
 event = "PreToolUse"
-matcher = "Shell|WriteFile|StrReplaceFile"
+matcher = "^(Bash|Shell|Write|WriteFile|Edit|StrReplaceFile)$"
 command = "bash ~/.kimi-code/hooks/security-guard.sh"
 timeout = 5
 
