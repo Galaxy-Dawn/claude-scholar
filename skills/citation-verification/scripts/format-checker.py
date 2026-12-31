@@ -445,11 +445,12 @@ def extract_latex_citations(tex_content: str) -> List[str]:
     Returns:
         引用 key 列表
     """
-    # LaTeX、natbib 和 biblatex 的单组引用命令，支持星号及前后注。
+    # LaTeX、natbib 和 biblatex 的单组引用命令，支持星号及前后注；\nocite 同样计入已引用。
     cite_pattern = (
         r'\\(?:[Cc]ite(?:p|t|alp|alt|author|year|yearpar|num)?'
         r'|[Pp]arencite|[Tt]extcite|[Aa]utocite|[Ff]ootcite|[Ss]martcite|supercite|fullcite)'
         r'\*?(?:\s*\[[^\]]*\]){0,2}\s*\{([^}]+)\}'
+        r'|\\nocite\s*\{([^}]+)\}'
     )
     # Preserve escaped backslashes and percent signs before dropping TeX comments.
     tex_content = re.sub(r'(\\[\\%])|%[^\r\n]*', r'\1', tex_content)
@@ -457,8 +458,9 @@ def extract_latex_citations(tex_content: str) -> List[str]:
 
     # 展开多个引用
     all_keys = []
-    for cite in citations:
-        keys = [k.strip() for k in cite.split(',')]
+    for match in citations:
+        cite = match[0] or match[1]
+        keys = [k.strip() for k in cite.split(',') if k.strip()]
         all_keys.extend(keys)
 
     return list(set(all_keys))  # 去重
@@ -478,9 +480,10 @@ def check_latex_consistency(tex_keys: List[str], bib_keys: List[str]) -> List[Fo
 
     tex_set = set(tex_keys)
     bib_set = set(bib_keys)
+    cited_keys = tex_set - {'*'}
 
     # 未定义的引用
-    undefined = tex_set - bib_set
+    undefined = cited_keys - bib_set
     if undefined:
         for key in sorted(undefined):
             errors.append(FormatError(
@@ -492,7 +495,7 @@ def check_latex_consistency(tex_keys: List[str], bib_keys: List[str]) -> List[Fo
             ))
 
     # 未使用的引用
-    unused = bib_set - tex_set
+    unused = [] if '*' in tex_set else list(bib_set - cited_keys)
     if unused:
         for key in sorted(unused):
             errors.append(FormatError(
