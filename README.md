@@ -586,7 +586,7 @@ Cross-platform hooks automate routine workflow checks and reminders.
 - `security-guard.js`
 
 **How it works**
-- **Before prompts**: evaluate applicable skills and surface relevant workflow hints.
+- **Before prompts**: match the submitted prompt to available skills. For example, requests for a forest plot or heatmap can suggest `publication-chart-skill` when installed.
 - **At session start**: show Git state, available commands, and project-memory context.
 - **At session end/stop**: summarize work and remind the user about minimum maintenance tasks.
 - **Security**: block catastrophic commands and require confirmation for dangerous but legitimate ones.

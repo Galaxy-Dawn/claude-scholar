@@ -26,6 +26,9 @@ jobs:
       - name: Execute settings hook launchers
         run: node scripts/test_settings_hooks.js
 
+      - name: Check prompt skill recommendations
+        run: node --test scripts/test_skill_forced_eval.js
+
       - name: Check security guard decisions
         run: node --test scripts/test_security_guard.js
 
