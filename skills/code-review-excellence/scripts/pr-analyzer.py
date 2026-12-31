@@ -7,24 +7,52 @@ from pathlib import Path
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description='Summarize git diff size for review planning.')
+    parser = argparse.ArgumentParser(
+        description='Summarize git diff size from the merge base for review planning.'
+    )
     parser.add_argument('--repo', default='.', help='Repository path')
-    parser.add_argument('--base', default='HEAD~1', help='Base revision')
-    parser.add_argument('--head', default='HEAD', help='Head revision')
+    parser.add_argument(
+        '--base',
+        default='HEAD~1',
+        help='Base revision whose merge base with --head is used as the diff start',
+    )
+    parser.add_argument(
+        '--head',
+        default='HEAD',
+        help='Head revision compared against the merge base with --base',
+    )
     return parser.parse_args()
+
+
+def is_shallow_repository(repo: Path) -> bool:
+    result = subprocess.run(
+        ['git', '-C', str(repo), 'rev-parse', '--is-shallow-repository'],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result.returncode == 0 and result.stdout.strip() == 'true'
 
 
 def main() -> int:
     args = parse_args()
     repo = Path(args.repo).resolve()
+    revision_range = f'{args.base}...{args.head}'
     result = subprocess.run(
-        ['git', '-C', str(repo), 'diff', '--numstat', args.base, args.head],
+        ['git', '-C', str(repo), 'diff', '--numstat', revision_range],
         capture_output=True,
         text=True,
         check=False,
     )
     if result.returncode != 0:
-        print(result.stderr.strip() or 'git diff failed')
+        message = result.stderr.strip() or 'git diff failed'
+        if 'no merge base' in message.lower() and is_shallow_repository(repo):
+            message = (
+                f'{message}\n'
+                'Repository is shallow; fetch more history (e.g. git fetch --unshallow) '
+                'if the revisions share a common ancestor.'
+            )
+        print(message)
         return result.returncode
     files = 0
     added = 0
