@@ -22,6 +22,28 @@ export interface GitInfo {
   changes: string[];
 }
 
+/**
+ * Split `git status --porcelain -z` output into "XY path" entries.
+ */
+export function parseStatusEntries(output: string): string[] {
+  const fields = output.split("\0");
+  const entries: string[] = [];
+
+  for (let i = 0; i < fields.length; i++) {
+    const field = fields[i];
+    if (!field) continue;
+
+    // A rename or copy is followed by a second field with the original path.
+    if (/[RC]/.test(field.substring(0, 2)) && fields[i + 1]) {
+      entries.push(`${field.substring(0, 3)}${fields[++i]} -> ${field.substring(3)}`);
+    } else {
+      entries.push(field);
+    }
+  }
+
+  return entries;
+}
+
 export function getGitInfo(cwd: string): GitInfo {
   try {
     execSync("git rev-parse --git-dir", { cwd, stdio: "pipe" });
@@ -31,9 +53,11 @@ export function getGitInfo(cwd: string): GitInfo {
     } catch {}
     let changes = "";
     try {
-      changes = execSync("git status --porcelain", { cwd, encoding: "utf8", stdio: "pipe" });
+      // NUL-separated output keeps both status columns and reports names as
+      // they are on disk, without quotes or octal escapes.
+      changes = execSync("git status --porcelain -z", { cwd, encoding: "utf8", stdio: "pipe" });
     } catch {}
-    const changeList = changes.trim().split("\n").filter(Boolean);
+    const changeList = parseStatusEntries(changes);
     return { is_repo: true, branch, changes_count: changeList.length, has_changes: changeList.length > 0, changes: changeList };
   } catch {
     return { is_repo: false, branch: "unknown", changes_count: 0, has_changes: false, changes: [] };
