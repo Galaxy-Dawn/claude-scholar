@@ -30,14 +30,35 @@ echo "Skill: ${SKILL_NAME}"
 echo "Path: ${SKILL_PATH}"
 echo ""
 
+# Extract only the first YAML frontmatter block (opening and closing ---, CRLF-safe)
+extract_frontmatter() {
+    awk '
+        NR == 1 {
+            sub(/\r$/, "")
+            if ($0 != "---") { opened = 0; exit }
+            opened = 1
+            next
+        }
+        {
+            sub(/\r$/, "")
+            if ($0 == "---") { closed = 1; exit }
+            lines[++n] = $0
+        }
+        END {
+            if (!opened || !closed) exit 1
+            for (i = 1; i <= n; i++) print lines[i]
+        }
+    ' "$SKILL_FILE"
+}
+
 # Check 1: SKILL.md exists
 echo "Check 1: SKILL.md exists"
 if [ -f "$SKILL_FILE" ]; then
     echo "✅ PASS: SKILL.md found"
-    ((PASS++))
+    ((++PASS))
 else
     echo "❌ FAIL: SKILL.md not found"
-    ((FAIL++))
+    ((++FAIL))
     echo ""
     echo "Verification Summary:"
     echo "  Passed: ${PASS}"
@@ -50,24 +71,30 @@ echo ""
 
 # Check 2: YAML frontmatter valid
 echo "Check 2: YAML frontmatter valid"
+if FRONTMATTER=$(extract_frontmatter "$SKILL_FILE"); then
+    FRONTMATTER_OK=true
+else
+    FRONTMATTER=""
+    FRONTMATTER_OK=false
+fi
+
 if command -v yq &> /dev/null; then
     # Use yq if available for proper YAML validation
-    FRONTMAFTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$SKILL_FILE")
-    if echo "$FRONTMAFTER" | yq eval '.' > /dev/null 2>&1; then
+    if [ "$FRONTMATTER_OK" = true ] && grep -q '[^[:space:]]' <<< "$FRONTMATTER" && printf '%s\n' "$FRONTMATTER" | yq eval '.' > /dev/null 2>&1; then
         echo "✅ PASS: YAML frontmatter is valid"
-        ((PASS++))
+        ((++PASS))
     else
         echo "❌ FAIL: Invalid YAML frontmatter"
-        ((FAIL++))
+        ((++FAIL))
     fi
 else
     # Fallback: basic check for name and description fields
-    if grep -q "^name:" "$SKILL_FILE" && grep -q "^description:" "$SKILL_FILE"; then
+    if [ "$FRONTMATTER_OK" = true ] && grep -q "^name:" <<< "$FRONTMATTER" && grep -q "^description:" <<< "$FRONTMATTER"; then
         echo "✅ PASS: YAML frontmatter has required fields (name, description)"
-        ((PASS++))
+        ((++PASS))
     else
         echo "❌ FAIL: YAML frontmatter missing required fields"
-        ((FAIL++))
+        ((++FAIL))
     fi
 fi
 
@@ -81,14 +108,14 @@ if [ -d "${SKILL_PATH}/references" ]; then
     echo "  ✅ references/ exists"
 else
     echo "  ℹ️  references/ not found (optional)"
-    ((WARN++))
+    ((++WARN))
 fi
 
 if [ -d "${SKILL_PATH}/examples" ]; then
     echo "  ✅ examples/ exists"
 else
     echo "  ℹ️  examples/ not found (optional)"
-    ((WARN++))
+    ((++WARN))
 fi
 
 if [ -d "${SKILL_PATH}/scripts" ]; then
@@ -98,22 +125,22 @@ if [ -d "${SKILL_PATH}/scripts" ]; then
     EXEC_COUNT=0
     for script in "${SKILL_PATH}/scripts"/*; do
         if [ -f "$script" ] && [ -x "$script" ]; then
-            ((EXEC_COUNT++))
+            ((++EXEC_COUNT))
         fi
     done
     if [ "$SCRIPT_COUNT" -gt 0 ] && [ "$EXEC_COUNT" -eq "$SCRIPT_COUNT" ]; then
         echo "  ✅ All scripts are executable"
     elif [ "$SCRIPT_COUNT" -gt 0 ]; then
         echo "  ⚠️  Some scripts are not executable (${EXEC_COUNT}/${SCRIPT_COUNT} executable)"
-        ((WARN++))
+        ((++WARN))
     fi
 else
     echo "  ℹ️  scripts/ not found (optional)"
 fi
 
-if [ "$DIRS_OK" = true ] || [ ! -d "${SKILL_PATH}/references" ] && [ ! -d "${SKILL_PATH}/examples" ]; then
+if [ "$DIRS_OK" = true ]; then
     echo "✅ PASS: Directory structure is valid"
-    ((PASS++))
+    ((++PASS))
 else
     echo "⚠️  WARN: Optional directories missing"
 fi
@@ -126,13 +153,13 @@ WORD_COUNT=$(wc -w < "$SKILL_FILE" | tr -d ' ')
 
 if [ "$WORD_COUNT" -lt 3000 ]; then
     echo "✅ PASS: SKILL.md is ${WORD_COUNT} words (good progressive disclosure)"
-    ((PASS++))
+    ((++PASS))
 elif [ "$WORD_COUNT" -lt 5000 ]; then
     echo "⚠️  WARN: SKILL.md is ${WORD_COUNT} words (could be more concise)"
-    ((WARN++))
+    ((++WARN))
 else
     echo "❌ FAIL: SKILL.md is ${WORD_COUNT} words (too long, should use references/)"
-    ((FAIL++))
+    ((++FAIL))
 fi
 
 echo ""
@@ -143,61 +170,62 @@ BROKEN_REFS=0
 
 # Extract references from SKILL.md
 # Look for patterns like "See `references/file.md`" or "**`references/pattern.md`**"
-REF_FILES=$(grep -oE 'references/[-_a-zA-Z0-9\.]+' "$SKILL_FILE" | sort -u || true)
+# Paths inside another skill, such as ../other-skill/references/file.md, are not checked here.
+REF_FILES=$(grep -oE '(^|[^-_a-zA-Z0-9./~}])references/[-_a-zA-Z0-9./]+' "$SKILL_FILE" | sed -E 's/^[^r]*//; s#[./]+$##' | sort -u || true)
 
 if [ -n "$REF_FILES" ]; then
     for ref in $REF_FILES; do
         REF_PATH="${SKILL_PATH}/${ref}"
-        if [ -f "$REF_PATH" ]; then
+        if [ -e "$REF_PATH" ]; then
             echo "  ✅ ${ref} exists"
         else
             echo "  ❌ ${ref} referenced but not found"
-            ((BROKEN_REFS++))
+            ((++BROKEN_REFS))
         fi
     done
 
     if [ "$BROKEN_REFS" -eq 0 ]; then
         echo "✅ PASS: All referenced files exist"
-        ((PASS++))
+        ((++PASS))
     else
         echo "❌ FAIL: ${BROKEN_REFS} referenced file(s) not found"
-        ((FAIL++))
+        ((++FAIL))
     fi
 else
     echo "ℹ️  No references found in SKILL.md"
     echo "✅ PASS: No broken references"
-    ((PASS++))
+    ((++PASS))
 fi
 
 echo ""
 
 # Check 6: Writing style (imperative form check)
 echo "Check 6: Writing style (imperative form check)"
-SECOND_PERSON=$(grep -iE "you should|you need|you can|you must|you'll|your" "$SKILL_FILE" | wc -l | tr -d ' ')
+SECOND_PERSON=$(grep -iE "you should|you need|you can|you must|you'll|your" "$SKILL_FILE" | wc -l | tr -d ' ' || true)
 
 if [ "$SECOND_PERSON" -eq 0 ]; then
     echo "✅ PASS: No second-person language found"
-    ((PASS++))
+    ((++PASS))
 elif [ "$SECOND_PERSON" -lt 5 ]; then
     echo "⚠️  WARN: ${SECOND_PERSON} instance(s) of second-person language"
-    ((WARN++))
+    ((++WARN))
     # Still count as pass for now
-    ((PASS++))
+    ((++PASS))
 else
     echo "❌ FAIL: ${SECOND_PERSON} instances of second-person language"
     echo "   (should use imperative form)"
-    ((FAIL++))
+    ((++FAIL))
 fi
 
 echo ""
 
 # Check 7: Description quality (basic check)
 echo "Check 7: Description quality"
-DESCRIPTION=$(grep "^description:" "$SKILL_FILE" | head -1)
+DESCRIPTION=$(awk 'index($0, "description:") == 1 { print; exit }' <<< "$FRONTMATTER")
 
 if [ -n "$DESCRIPTION" ]; then
     # Check for third person
-    if echo "$DESCRIPTION" | grep -qi "this skill should be used when"; then
+    if printf '%s\n' "$DESCRIPTION" | grep -qi "this skill should be used when"; then
         echo "  ✅ Uses third-person format"
         DESC_OK=true
     else
@@ -206,7 +234,7 @@ if [ -n "$DESCRIPTION" ]; then
     fi
 
     # Check length (100-300 characters ideal)
-    DESC_LEN=$(echo "$DESCRIPTION" | cut -d: -f2- | wc -c | tr -d ' ')
+    DESC_LEN=$(printf '%s\n' "$DESCRIPTION" | cut -d: -f2- | wc -c | tr -d ' ')
     if [ "$DESC_LEN" -ge 100 ] && [ "$DESC_LEN" -le 300 ]; then
         echo "  ✅ Description length is ${DESC_LEN} characters (good)"
     elif [ "$DESC_LEN" -lt 100 ]; then
@@ -219,16 +247,16 @@ if [ -n "$DESCRIPTION" ]; then
 
     if [ "$DESC_OK" = true ]; then
         echo "✅ PASS: Description quality is good"
-        ((PASS++))
+        ((++PASS))
     else
         echo "⚠️  WARN: Description could be improved"
-        ((WARN++))
+        ((++WARN))
         # Still count as pass for basic check
-        ((PASS++))
+        ((++PASS))
     fi
 else
     echo "❌ FAIL: No description found in frontmatter"
-    ((FAIL++))
+    ((++FAIL))
 fi
 
 echo ""
