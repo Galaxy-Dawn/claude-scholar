@@ -166,6 +166,13 @@ For each figure, record:
 - interpretation checklist,
 - known caveats.
 
+### Optional evidence snapshot
+
+When the user wants to track which claims need a second look after a rerun, follow
+[Check evidence changes](references/evidence-changes.md). Map each selected claim to
+its document and the local files behind its Evidence Records. Record a new snapshot
+only after reviewing that run. In read-only mode, only check an existing snapshot.
+
 ### 6. Final QA gate
 
 Do not finish until all are true:
