@@ -262,6 +262,7 @@ class FigureDeliveryCheckTest(unittest.TestCase):
             "Prior work [citation needed] in (a)–(d).",
             "Lorem ipsum dolor sit amet for (a)–(d).",
             "Metric <insert value> for (a)–(d).",
+            "Accuracy over n = <N> participants for (a)–(d).",
         ]
         for idx, text in enumerate(placeholders):
             with self.subTest(text=text):
@@ -276,7 +277,7 @@ class FigureDeliveryCheckTest(unittest.TestCase):
             "clean_cap.txt",
             "Panels (a)–(d) report accuracy across folds (n = 12), iterations 1, 2, …, 10, "
             "case (i) and (ii), step (1), reference [a], p < 0.05 with m > 2, "
-            "a<b and c>d, a < b and c > d, H<sub>2</sub>O, and <i>p</i> < 0.01. "
+            "a<b and c>d, a < b and c > d, H<sub>2</sub>O, <b>bold</b>, and <i>p</i> < 0.01. "
             "Does full fine-tuning improve accuracy?\n",
         )
         _, data = self.run_check("fig.svg", "--caption", str(cap), "--json", expected_code=0)

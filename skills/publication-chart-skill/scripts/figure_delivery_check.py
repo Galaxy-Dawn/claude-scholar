@@ -88,9 +88,12 @@ PLACEHOLDER_PATTERNS = [
     ("??", re.compile(r"\?\?")),
     ("[citation needed]", re.compile(r"\[\s*citation\s+needed\s*\]", re.IGNORECASE)),
     ("Lorem ipsum", re.compile(r"\bLorem\s+ipsum\b", re.IGNORECASE)),
-    ("template slot", re.compile(r"(?<![A-Za-z0-9_])<([A-Za-z][A-Za-z0-9 _-]{0,39}[A-Za-z0-9_-])>(?![A-Za-z0-9_])")),
+    ("template slot", re.compile(r"(?<![A-Za-z0-9_])<([A-Za-z](?:[A-Za-z0-9 _-]{0,39}[A-Za-z0-9_-])?)>(?![A-Za-z0-9_])")),
 ]
-HTML_INLINE_TAGS = {"sub", "sup", "br", "em", "strong", "code", "span", "small", "del", "ins", "mark"}
+# Lowercase only, so slots such as <N> or <X> are still reported.
+HTML_INLINE_TAGS = {
+    "a", "b", "i", "p", "q", "s", "u", "sub", "sup", "br", "em", "strong", "code", "span", "small", "del", "ins", "mark",
+}
 
 PDF_PAGE_RE = re.compile(rb"/Type\s*/Page(?![A-Za-z])")
 PDF_MEDIABOX_RE = re.compile(
@@ -948,7 +951,7 @@ def check_caption_text(caption_path: Path, display_path: str) -> tuple[list[dict
     seen_placeholders: set[tuple[str, str]] = set()
     for label, pattern in PLACEHOLDER_PATTERNS:
         for match in pattern.finditer(text):
-            if label == "template slot" and match.group(1).lower() in HTML_INLINE_TAGS:
+            if label == "template slot" and match.group(1) in HTML_INLINE_TAGS:
                 continue
             token = match.group(0)
             key = (label, token.lower())
