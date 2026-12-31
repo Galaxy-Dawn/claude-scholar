@@ -407,7 +407,7 @@ Claude Scholar 目前面向以下 CLI 工作流：
 
 | 类型 | 名字 | 一句话解释 |
 |---|---|---|
-| Skill | `results-analysis` | 生成由严格统计、真实科研图和分析附录组成的严格分析产物包。 |
+| Skill | `results-analysis` | 生成包含统计分析、科研图和分析附录的产物包。可选用[证据变更检查，定位需要复核的结论](./skills/results-analysis/references/evidence-changes.md)。 |
 | Skill | `results-report` | 把分析产物组织成完整实验总结报告，明确结论、限制和下一步动作。 |
 | Command | `/analyze-results` | 执行阻塞项优先的实验后工作流：先验证证据，能严格分析时再分析，证据包足够时才生成报告。 |
 

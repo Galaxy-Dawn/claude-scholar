@@ -36,6 +36,7 @@ test_roundtrip_empty_home() {
   test -f "$home/.claude/skills/claude-mem/references/CLAUDE-MEM-WORKFLOW.md"
   test -f "$home/.claude/skills/claude-mem/scripts/claude_mem.py"
   python3 -B "$home/.claude/skills/claude-mem/scripts/claude_mem.py" --help >/dev/null
+  python3 -B "$home/.claude/skills/results-analysis/scripts/evidence_changes.py" --help >/dev/null
   python3 -c 'import json, sys; assert "claude-mem" not in json.load(open(sys.argv[1], encoding="utf-8")).get("mcpServers", {})' "$home/.claude/settings.json"
   test -f "$home/.claude/skills/granola-meeting-ingest/SKILL.md"
   test -f "$home/.claude/skills/granola-meeting-ingest/references/GRANOLA-MEETING-NOTES.md"
