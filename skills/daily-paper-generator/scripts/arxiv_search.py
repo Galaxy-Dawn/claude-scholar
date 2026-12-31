@@ -250,6 +250,12 @@ def search_biorxiv(
     return papers
 
 
+def _published_sort_key(paper: Dict) -> Tuple[bool, date]:
+    value = paper.get("published")
+    parsed = _safe_parse_date(value.strip()) if isinstance(value, str) else None
+    return (parsed is not None, parsed.date() if parsed is not None else date.min)
+
+
 def search_papers(
     query: str,
     source: str,
@@ -271,7 +277,7 @@ def search_papers(
     biorxiv = search_biorxiv(query=query, max_results=per_source, months=months, today=today)
 
     merged = arxiv + biorxiv
-    merged.sort(key=lambda x: x.get("published", ""), reverse=True)
+    merged.sort(key=_published_sort_key, reverse=True)
     return merged[:max_results]
 
 
