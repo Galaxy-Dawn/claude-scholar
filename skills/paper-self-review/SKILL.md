@@ -121,6 +121,11 @@ Verify the completeness and accuracy of all citations.
 ### Step 5: Figure/Table Review
 Check the quality and captions of all figures and tables.
 
+For LaTeX drafts, optionally run `scripts/tex_crossrefs.py check MAIN.tex` (see
+[LaTeX cross-reference check](references/tex-crossrefs.md)) to catch undefined references,
+duplicate labels, missing captions or labels, unreferenced floats and missing graphics
+without compiling. Citations and rendered layout still require separate checks.
+
 ### Step 6: Writing Quality
 Review language expression and writing clarity.
 
@@ -158,4 +163,5 @@ The Paper Self-Review skill provides a systematic paper quality checking process
 Load only what is needed:
 - `references/SECTION-CHECKLIST.md` - section-by-section review questions
 - `references/FINAL-VERDICT.md` - how to summarize submission readiness and blocking issues
+- `references/tex-crossrefs.md` - offline LaTeX label, reference, float and graphic check
 - `examples/example-self-review.md` - example review output
