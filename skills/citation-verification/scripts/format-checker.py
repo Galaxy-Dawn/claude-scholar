@@ -261,6 +261,35 @@ def check_entry_structure(entry: Dict) -> List[FormatError]:
     return errors
 
 
+def _split_author_names(author: str) -> List[str]:
+    """按顶层 and 拆分作者列表，忽略花括号内的 and"""
+    names, depth, start = [], 0, 0
+    for match in re.finditer(r'[{}]|\s+and\s+', author, re.IGNORECASE):
+        token = match.group()
+        if token in '{}':
+            depth += 1 if token == '{' else -1
+        elif depth == 0:
+            names.append(author[start:match.start()])
+            start = match.end()
+    names.append(author[start:])
+    return [name.strip() for name in names if name.strip()]
+
+
+def _is_fully_braced(name: str) -> bool:
+    """判断整个名字是否被一对完整花括号包裹（机构/团体作者）"""
+    if not (name.startswith('{') and name.endswith('}')):
+        return False
+    depth = 0
+    for idx, ch in enumerate(name):
+        if ch == '{':
+            depth += 1
+        elif ch == '}':
+            depth -= 1
+            if depth == 0 and idx < len(name) - 1:
+                return False
+    return depth == 0
+
+
 def check_field_formats(entry: Dict) -> List[FormatError]:
     """检查字段格式
 
@@ -337,10 +366,12 @@ def check_field_formats(entry: Dict) -> List[FormatError]:
                 suggestion="添加作者信息"
             ))
         # 检查格式一致性
-        elif ' and ' in author:
-            authors = author.split(' and ')
+        else:
+            authors = _split_author_names(author)
             formats = []
             for a in authors:
+                if a.lower() == 'others' or _is_fully_braced(a):
+                    continue
                 if ',' in a:
                     formats.append('last_first')  # "Last, First"
                 else:
@@ -410,10 +441,15 @@ def check_consistency(entries: List[Dict]) -> List[FormatError]:
     # 检查作者名格式一致性
     author_formats = {}
     for entry in entries:
-        if 'author' in entry and ' and ' in entry['author']:
+        if 'author' in entry:
             entry_id = entry.get('ID', 'unknown')
-            authors = entry['author'].split(' and ')
+            authors = _split_author_names(entry['author'])
+            # 单个作者可能是未加花括号的机构名，不参与格式比较。
+            if len(authors) < 2:
+                continue
             for author in authors:
+                if author.lower() == 'others' or _is_fully_braced(author):
+                    continue
                 if ',' in author:
                     author_formats[entry_id] = 'last_first'
                 else:
