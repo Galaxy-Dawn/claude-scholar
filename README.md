@@ -355,7 +355,7 @@ Strict experiment analysis workflow: statistics, scientific figures, analysis ar
 
 | Type | Name | One-line explanation |
 |---|---|---|
-| Skill | `results-analysis` | Produces strict statistics, real scientific figures, and analysis appendices. |
+| Skill | `results-analysis` | Produce an analysis bundle with statistics and figures. Optionally [check which claims need review after files change](./skills/results-analysis/references/evidence-changes.md). |
 | Skill | `results-report` | Converts analysis artifacts into a complete post-experiment report with conclusions, limitations, and next actions. |
 
 **How it works**

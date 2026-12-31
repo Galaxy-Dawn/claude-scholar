@@ -57,6 +57,7 @@ test_roundtrip_existing_config() {
     --expect-vault "$home/vault" --input - >/dev/null <<'JSON'
 {"meeting_id":"a5c6d001-fd66-4e9c-b002-010203040506","title":"Fixture","meeting_date":"2026-01-15","source_kind":"notes","summary":["Review the sample."]}
 JSON
+  python3 -B "$home/.kimi/skills/results-analysis/scripts/evidence_changes.py" --help >/dev/null
   test -f "$home/.kimi/skills/research-ideation/references/research-contract.md"
   test -f "$home/.kimi/skills/ml-paper-writing/references/knowledge/paper-miner-writing-memory.md"
   grep -Fxq "skills/research-ideation/references/research-contract.md" "$home/.kimi/.kimi-scholar-manifest.txt"
