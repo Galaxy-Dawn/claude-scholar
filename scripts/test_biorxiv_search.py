@@ -7,6 +7,7 @@ import json
 import sys
 import unittest
 from contextlib import redirect_stdout
+from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
@@ -89,6 +90,105 @@ class BiorxivSearchTest(unittest.TestCase):
 
     def test_no_results(self):
         self.assertEqual(self.search_pages([]), ([], [0]))
+
+    def _run_paging_script(self, replies_fn, *, max_results=1, months=3, today=None, request_limit=200):
+        cursors = []
+
+        def fetch(url, timeout):
+            cursors.append(int(url.rsplit("/", 1)[1]))
+            if len(cursors) > request_limit:
+                raise AssertionError(f"exceeded {request_limit} requests")
+            payload = replies_fn(len(cursors) - 1, cursors[-1])
+            return io.BytesIO(json.dumps(payload).encode())
+
+        out = io.StringIO()
+        with patch.object(search, "urlopen", fetch), redirect_stdout(out):
+            results = search.search_biorxiv("ranking", max_results=max_results, months=months, today=today)
+        return results, cursors, out.getvalue()
+
+    def test_alternating_pages_without_metadata_stops_and_warns(self):
+        pages = [
+            [{"doi": f"10.1101/a{i}", "title": "Unrelated"} for i in range(30)],
+            [{"doi": f"10.1101/b{i}", "title": "Unrelated"} for i in range(30)],
+        ]
+        results, cursors, out = self._run_paging_script(lambda idx, _cur: {"collection": pages[idx % 2]})
+        self.assertEqual(results, [])
+        self.assertEqual(cursors, [0, 30, 60])
+        self.assertLessEqual(len(cursors), 3)
+        self.assertIn("stopped early", out)
+        self.assertIn("Results may be incomplete", out)
+
+    def test_three_page_cycle_without_metadata_stops(self):
+        pages = [
+            [{"doi": f"10.1101/p{page}_{i}", "title": "Unrelated"} for i in range(30)]
+            for page in ("a", "b", "c")
+        ]
+        results, cursors, out = self._run_paging_script(lambda idx, _cur: {"collection": pages[idx % 3]})
+        self.assertEqual(results, [])
+        self.assertEqual(cursors, [0, 30, 60, 90])
+        self.assertIn("stopped early", out)
+        self.assertIn("repeated an earlier page", out)
+        self.assertIn("Results may be incomplete", out)
+
+    def test_normal_paginated_service_fetches_all_pages_without_warning(self):
+        records = [
+            {"doi": f"10.1101/{i}", "title": f"Ranking model {i}", "date": "2026-01-10"}
+            for i in range(75)
+        ]
+
+        def reply(_idx, cursor):
+            return {
+                "messages": [{"status": "ok", "cursor": cursor, "total": str(len(records))}],
+                "collection": records[cursor:cursor + 30],
+            }
+
+        results, cursors, out = self._run_paging_script(
+            reply,
+            max_results=100,
+            months=1,
+            today=date(2026, 1, 15),
+        )
+        self.assertEqual(len(results), 75)
+        self.assertEqual(cursors, [0, 30, 60])
+        self.assertNotIn("stopped early", out)
+
+    def test_distinct_pages_without_total_stop_at_page_cap(self):
+        def reply(idx, _cur):
+            return {
+                "collection": [
+                    {"doi": f"10.1101/p{idx}_{i}", "title": "Unrelated"}
+                    for i in range(30)
+                ]
+            }
+
+        with patch.object(search, "BIORXIV_MAX_PAGES_PER_DAY", 4, create=True):
+            results, cursors, out = self._run_paging_script(
+                reply,
+                max_results=10,
+                months=1,
+                today=date(2026, 1, 15),
+            )
+        self.assertEqual(results, [])
+        self.assertEqual(len(cursors), 4 * 31)
+        self.assertIn(f"reached the limit of {4 * 31} pages", out)
+        self.assertIn("Results may be incomplete", out)
+
+    def test_max_results_reached_on_first_page_makes_one_request(self):
+        page = {
+            "collection": [
+                {"doi": f"10.1101/{i}", "title": f"Ranking model {i}", "date": "2026-01-10"}
+                for i in range(30)
+            ]
+        }
+        results, cursors, out = self._run_paging_script(
+            lambda _idx, _cur: page,
+            max_results=1,
+            months=1,
+            today=date(2026, 1, 15),
+        )
+        self.assertEqual(len(results), 1)
+        self.assertEqual(cursors, [0])
+        self.assertNotIn("stopped early", out)
 
 
 if __name__ == "__main__":
