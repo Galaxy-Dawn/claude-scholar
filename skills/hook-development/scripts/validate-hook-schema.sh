@@ -38,9 +38,59 @@ echo "✅ Valid JSON"
 # Check 2: Root structure
 echo ""
 echo "Checking root structure..."
-VALID_EVENTS=("PreToolUse" "PostToolUse" "UserPromptSubmit" "Stop" "SubagentStop" "SessionStart" "SessionEnd" "PreCompact" "Notification")
+if ! jq -e 'type == "object"' "$HOOKS_FILE" >/dev/null 2>&1; then
+  echo "❌ Root structure must be a JSON object"
+  exit 1
+fi
 
-for event in $(jq -r 'keys[]' "$HOOKS_FILE"); do
+if jq -e 'type == "object" and (.hooks | type == "object")' "$HOOKS_FILE" >/dev/null 2>&1; then
+  EVENTS_JQ='.hooks'
+else
+  EVENTS_JQ='.'
+fi
+
+VALID_EVENTS=(
+  "SessionStart"
+  "Setup"
+  "UserPromptSubmit"
+  "UserPromptExpansion"
+  "PreSkillShellCommand"
+  "PreToolUse"
+  "PermissionRequest"
+  "PermissionDenied"
+  "PostToolUse"
+  "PostToolUseFailure"
+  "PostToolBatch"
+  "Notification"
+  "MessageDisplay"
+  "SubagentStart"
+  "SubagentStop"
+  "TaskCreated"
+  "TaskCompleted"
+  "Stop"
+  "StopFailure"
+  "Interrupt"
+  "TeammateIdle"
+  "InstructionsLoaded"
+  "ConfigChange"
+  "CwdChanged"
+  "DirectoryAdded"
+  "FileChanged"
+  "WorktreeCreate"
+  "WorktreeRemove"
+  "PreCompact"
+  "PostCompact"
+  "PreModelSwitch"
+  "PostModelSwitch"
+  "Elicitation"
+  "ElicitationResult"
+  "SessionEnd"
+)
+
+# Events that run prompt hooks, from https://code.claude.com/docs/en/hooks#prompt-based-hooks
+PROMPT_EVENTS=" PermissionDenied PermissionRequest PostToolBatch PostToolUse PostToolUseFailure PreToolUse Stop SubagentStop TaskCompleted TaskCreated TeammateIdle UserPromptExpansion UserPromptSubmit "
+
+while IFS= read -r -d '' event; do
   found=false
   for valid_event in "${VALID_EVENTS[@]}"; do
     if [ "$event" = "$valid_event" ]; then
@@ -52,7 +102,7 @@ for event in $(jq -r 'keys[]' "$HOOKS_FILE"); do
   if [ "$found" = false ]; then
     echo "⚠️  Unknown event type: $event"
   fi
-done
+done < <(jq -j "$EVENTS_JQ | keys[] | . + \"\u0000\"" "$HOOKS_FILE")
 echo "✅ Root structure valid"
 
 # Check 3: Validate each hook
@@ -62,88 +112,115 @@ echo "Validating individual hooks..."
 error_count=0
 warning_count=0
 
-for event in $(jq -r 'keys[]' "$HOOKS_FILE"); do
-  hook_count=$(jq -r ".\"$event\" | length" "$HOOKS_FILE")
+while IFS= read -r -d '' event; do
+  event_type=$(jq -r --arg event "$event" "$EVENTS_JQ[\$event] | type" "$HOOKS_FILE")
+  if [ "$event_type" != "array" ]; then
+    echo "❌ $event: Expected an array of hook entries"
+    error_count=$((error_count + 1))
+    continue
+  fi
+
+  hook_count=$(jq -r --arg event "$event" "$EVENTS_JQ[\$event] | length" "$HOOKS_FILE")
 
   for ((i=0; i<hook_count; i++)); do
-    # Check matcher exists
-    matcher=$(jq -r ".\"$event\"[$i].matcher // empty" "$HOOKS_FILE")
-    if [ -z "$matcher" ]; then
-      echo "❌ $event[$i]: Missing 'matcher' field"
-      ((error_count++))
+    entry_type=$(jq -r --arg event "$event" --argjson i "$i" "$EVENTS_JQ[\$event][\$i] | type" "$HOOKS_FILE")
+    if [ "$entry_type" != "object" ]; then
+      echo "❌ $event[$i]: Expected an object"
+      error_count=$((error_count + 1))
       continue
     fi
 
     # Check hooks array exists
-    hooks=$(jq -r ".\"$event\"[$i].hooks // empty" "$HOOKS_FILE")
-    if [ -z "$hooks" ] || [ "$hooks" = "null" ]; then
+    hooks_type=$(jq -r --arg event "$event" --argjson i "$i" "$EVENTS_JQ[\$event][\$i].hooks | type" "$HOOKS_FILE")
+    if [ "$hooks_type" = "null" ]; then
       echo "❌ $event[$i]: Missing 'hooks' array"
-      ((error_count++))
+      error_count=$((error_count + 1))
+      continue
+    elif [ "$hooks_type" != "array" ]; then
+      echo "❌ $event[$i]: 'hooks' must be an array"
+      error_count=$((error_count + 1))
       continue
     fi
 
     # Validate each hook in the array
-    hook_array_count=$(jq -r ".\"$event\"[$i].hooks | length" "$HOOKS_FILE")
+    hook_array_count=$(jq -r --arg event "$event" --argjson i "$i" "$EVENTS_JQ[\$event][\$i].hooks | length" "$HOOKS_FILE")
 
     for ((j=0; j<hook_array_count; j++)); do
-      hook_type=$(jq -r ".\"$event\"[$i].hooks[$j].type // empty" "$HOOKS_FILE")
-
-      if [ -z "$hook_type" ]; then
-        echo "❌ $event[$i].hooks[$j]: Missing 'type' field"
-        ((error_count++))
+      hook_obj_type=$(jq -r --arg event "$event" --argjson i "$i" --argjson j "$j" "$EVENTS_JQ[\$event][\$i].hooks[\$j] | type" "$HOOKS_FILE")
+      if [ "$hook_obj_type" != "object" ]; then
+        echo "❌ $event[$i].hooks[$j]: Expected an object"
+        error_count=$((error_count + 1))
         continue
       fi
 
-      if [ "$hook_type" != "command" ] && [ "$hook_type" != "prompt" ]; then
-        echo "❌ $event[$i].hooks[$j]: Invalid type '$hook_type' (must be 'command' or 'prompt')"
-        ((error_count++))
+      hook_type=$(jq -r --arg event "$event" --argjson i "$i" --argjson j "$j" "$EVENTS_JQ[\$event][\$i].hooks[\$j].type // empty" "$HOOKS_FILE")
+
+      if [ -z "$hook_type" ]; then
+        echo "❌ $event[$i].hooks[$j]: Missing 'type' field"
+        error_count=$((error_count + 1))
+        continue
+      fi
+
+      if [[ " command http mcp_tool prompt agent " != *" $hook_type "* ]]; then
+        echo "❌ $event[$i].hooks[$j]: Invalid type '$hook_type' (must be 'command', 'http', 'mcp_tool', 'prompt' or 'agent')"
+        error_count=$((error_count + 1))
         continue
       fi
 
       # Check type-specific fields
       if [ "$hook_type" = "command" ]; then
-        command=$(jq -r ".\"$event\"[$i].hooks[$j].command // empty" "$HOOKS_FILE")
-        if [ -z "$command" ]; then
+        hook_command=$(jq -r --arg event "$event" --argjson i "$i" --argjson j "$j" "$EVENTS_JQ[\$event][\$i].hooks[\$j].command // empty" "$HOOKS_FILE")
+        if [ -z "$hook_command" ]; then
           echo "❌ $event[$i].hooks[$j]: Command hooks must have 'command' field"
-          ((error_count++))
+          error_count=$((error_count + 1))
         else
           # Check for hardcoded paths
-          if [[ "$command" == /* ]] && [[ "$command" != *'${CLAUDE_PLUGIN_ROOT}'* ]]; then
+          if [[ "$hook_command" == /* ]] && [[ "$hook_command" != *'${CLAUDE_PLUGIN_ROOT}'* ]]; then
             echo "⚠️  $event[$i].hooks[$j]: Hardcoded absolute path detected. Consider using \${CLAUDE_PLUGIN_ROOT}"
-            ((warning_count++))
+            warning_count=$((warning_count + 1))
           fi
         fi
-      elif [ "$hook_type" = "prompt" ]; then
-        prompt=$(jq -r ".\"$event\"[$i].hooks[$j].prompt // empty" "$HOOKS_FILE")
+      elif [ "$hook_type" = "http" ]; then
+        if ! jq -e --arg event "$event" --argjson i "$i" --argjson j "$j" "$EVENTS_JQ[\$event][\$i].hooks[\$j].url // empty" "$HOOKS_FILE" >/dev/null; then
+          echo "❌ $event[$i].hooks[$j]: HTTP hooks must have 'url' field"
+          error_count=$((error_count + 1))
+        fi
+      elif [ "$hook_type" = "mcp_tool" ]; then
+        if ! jq -e --arg event "$event" --argjson i "$i" --argjson j "$j" "$EVENTS_JQ[\$event][\$i].hooks[\$j] | .server and .tool" "$HOOKS_FILE" >/dev/null; then
+          echo "❌ $event[$i].hooks[$j]: MCP tool hooks must have 'server' and 'tool' fields"
+          error_count=$((error_count + 1))
+        fi
+      else
+        prompt=$(jq -r --arg event "$event" --argjson i "$i" --argjson j "$j" "$EVENTS_JQ[\$event][\$i].hooks[\$j].prompt // empty" "$HOOKS_FILE")
         if [ -z "$prompt" ]; then
-          echo "❌ $event[$i].hooks[$j]: Prompt hooks must have 'prompt' field"
-          ((error_count++))
+          echo "❌ $event[$i].hooks[$j]: Prompt and agent hooks must have 'prompt' field"
+          error_count=$((error_count + 1))
         fi
 
         # Check if prompt-based hooks are used on supported events
-        if [ "$event" != "Stop" ] && [ "$event" != "SubagentStop" ] && [ "$event" != "UserPromptSubmit" ] && [ "$event" != "PreToolUse" ]; then
-          echo "⚠️  $event[$i].hooks[$j]: Prompt hooks may not be fully supported on $event (best on Stop, SubagentStop, UserPromptSubmit, PreToolUse)"
-          ((warning_count++))
+        if [[ "$PROMPT_EVENTS" != *" $event "* ]]; then
+          echo "⚠️  $event[$i].hooks[$j]: Prompt and agent hooks are not supported on $event"
+          warning_count=$((warning_count + 1))
         fi
       fi
 
       # Check timeout
-      timeout=$(jq -r ".\"$event\"[$i].hooks[$j].timeout // empty" "$HOOKS_FILE")
+      timeout=$(jq -r --arg event "$event" --argjson i "$i" --argjson j "$j" "$EVENTS_JQ[\$event][\$i].hooks[\$j].timeout // empty" "$HOOKS_FILE")
       if [ -n "$timeout" ] && [ "$timeout" != "null" ]; then
         if ! [[ "$timeout" =~ ^[0-9]+$ ]]; then
           echo "❌ $event[$i].hooks[$j]: Timeout must be a number"
-          ((error_count++))
+          error_count=$((error_count + 1))
         elif [ "$timeout" -gt 600 ]; then
           echo "⚠️  $event[$i].hooks[$j]: Timeout $timeout seconds is very high (max 600s)"
-          ((warning_count++))
+          warning_count=$((warning_count + 1))
         elif [ "$timeout" -lt 5 ]; then
           echo "⚠️  $event[$i].hooks[$j]: Timeout $timeout seconds is very low"
-          ((warning_count++))
+          warning_count=$((warning_count + 1))
         fi
       fi
     done
   done
-done
+done < <(jq -j "$EVENTS_JQ | keys[] | . + \"\u0000\"" "$HOOKS_FILE")
 
 echo ""
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
