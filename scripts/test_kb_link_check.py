@@ -136,6 +136,19 @@ class LinkCheckTest(unittest.TestCase):
         )
         self.assertEqual(self.broken_links(body), ["Experiments/AfterTilde"])
 
+    def test_fence_inside_list_items_and_quotes_ends_where_the_block_ends(self):
+        blocks = {
+            "bullet": "- ```python\n  df[['Code']]\n  ```\n",
+            "numbered": "1. ```bash\n   [[ -f Code ]]\n   ```\n",
+            "nested": "- step\n    - ~~~\n      a[[0]]\n      ~~~\n",
+            "closing fence not indented": "- ```python\ndf[['Code']]\n```\n",
+            "callout": "> [!note]\n> ```py\n> a[[0]]\n> ```\n",
+            "quote without a closing fence": "> ```\n> a[[0]]\n",
+        }
+        for name, block in blocks.items():
+            with self.subTest(block=name):
+                self.assertEqual(self.broken_links(f"{block}\nSee [[Experiments/After]].\n"), ["Experiments/After"])
+
     def test_unclosed_fence_ignores_remaining_lines(self):
         body = (
             "Before fence: [[Experiments/Before]].\n\n"
