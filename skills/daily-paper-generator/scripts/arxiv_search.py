@@ -11,6 +11,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 from datetime import date, datetime, timedelta, timezone
@@ -131,6 +132,11 @@ def search_arxiv(
     return papers
 
 
+# bioRxiv lists a few hundred records a day, 30 per page. A search that needs several
+# times that many pages for its date range is not going to finish.
+BIORXIV_MAX_PAGES_PER_DAY = 50
+
+
 def search_biorxiv(
     query: str, max_results: int = 50, months: int = 3, *, today: Optional[date] = None
 ) -> List[Dict]:
@@ -167,17 +173,28 @@ def search_biorxiv(
 
     # The successful probe already contains the first page of results.
     seen_versions = set()
-    previous_page = None
+    seen_pages = set()
+    max_pages = BIORXIV_MAX_PAGES_PER_DAY * ((end_date - start_date).days + 1)
+    pages = 0
+    stopped_early = ""
     payload = probe_payload
     while len(papers) < max_results:
         message = (payload.get("messages") or [{}])[0]
         # A replay of an earlier page must not contribute duplicate papers.
         if message.get("cursor") is not None and str(message["cursor"]) != str(cursor):
+            stopped_early = f"the API returned offset {message['cursor']} instead"
             break
         collection = payload.get("collection", [])
-        if not collection or (message.get("cursor") is None and collection == previous_page):
+        if not collection:
             break
-        previous_page = collection
+        if message.get("cursor") is None:
+            # Without a cursor, a page seen before means the service is cycling.
+            digest = hashlib.sha256(json.dumps(collection, sort_keys=True).encode()).digest()
+            if digest in seen_pages:
+                stopped_early = "the API repeated an earlier page"
+                break
+            seen_pages.add(digest)
+        pages += 1
 
         for item in collection:
             title = item.get("title", "").strip()
@@ -240,12 +257,20 @@ def search_biorxiv(
         else:
             if cursor >= total:
                 break
+        if pages >= max_pages:
+            stopped_early = f"reached the limit of {max_pages} pages for this date range"
+            break
 
         url = f"{window_url}/{cursor}"
         print(f"[bioRxiv] fetching: {url}")
         with urlopen(url, timeout=30) as response:
             payload = json.loads(response.read().decode("utf-8"))
 
+    if stopped_early:
+        print(
+            f"[bioRxiv] stopped early at record offset {cursor}: {stopped_early}. "
+            "Results may be incomplete."
+        )
     print(f"[bioRxiv] found {len(papers)} papers in last {months} month(s)")
     return papers
 
