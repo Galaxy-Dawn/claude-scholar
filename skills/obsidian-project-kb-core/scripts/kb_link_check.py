@@ -15,16 +15,13 @@ if str(SCRIPT_DIR) not in sys.path:
 import kb_common as common  # type: ignore
 
 WIKILINK_RE = re.compile(r'\[\[([^\]]+)\]\]')
-OPENING_FENCE_RE = re.compile(r'^ {0,3}(`{3,}|~{3,})(.*)$')
+# A fence can start on the same line as a list marker or inside a quote.
+OPENING_FENCE_RE = re.compile(r'^((?:[ \t>]|[-*+][ \t]|\d{1,9}[.)][ \t])*)(`{3,}|~{3,})(.*)$')
 NOTE_SUFFIXES = ('.md', '.canvas')
 
 
 def _is_closing_fence(line: str, fence_char: str, fence_len: int) -> bool:
-    stripped = line.rstrip(' \t')
-    leading = len(stripped) - len(stripped.lstrip(' '))
-    if leading > 3:
-        return False
-    rest = stripped[leading:]
+    rest = line.lstrip(' \t>').rstrip(' \t')
     return len(rest) >= fence_len and set(rest) == {fence_char}
 
 
@@ -88,19 +85,22 @@ def extract_wikilinks(text: str) -> list[str]:
     kept_lines: list[str] = []
     fence_char: str | None = None
     fence_len = 0
+    in_quote = False
     for line in text.splitlines():
+        if fence_char is not None and in_quote and not line.lstrip(' \t').startswith('>'):
+            fence_char = None  # The quote ended, and the code block with it.
         if fence_char is not None:
             if _is_closing_fence(line, fence_char, fence_len):
                 fence_char = None
-                fence_len = 0
             continue
         match = OPENING_FENCE_RE.match(line)
         if match:
-            fence = match.group(1)
-            info = match.group(2)
+            fence = match.group(2)
+            info = match.group(3)
             if fence[0] != '`' or '`' not in info:
                 fence_char = fence[0]
                 fence_len = len(fence)
+                in_quote = '>' in match.group(1)
                 continue
         kept_lines.append(_strip_inline_code(line))
     return WIKILINK_RE.findall('\n'.join(kept_lines))
