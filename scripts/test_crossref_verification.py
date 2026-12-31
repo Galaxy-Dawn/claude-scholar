@@ -147,6 +147,169 @@ class CrossRefVerificationTest(unittest.TestCase):
         self.assertEqual((result.status, result.api_source), ('failed', 'crossref'))
         self.assertLess(result.match_score, 0.5)
 
+    def test_arxiv_doi_verifies_against_arxiv_record(self):
+        module = load()
+        not_found = types.SimpleNamespace(status_code=404, json=lambda: {})
+        entry = {
+            'ENTRYTYPE': 'misc', 'ID': 'vaswani2017',
+            'title': 'Attention Is All You Need', 'year': '2017',
+            'doi': '10.48550/arXiv.1706.03762', 'eprint': '1706.03762', 'archiveprefix': 'arXiv',
+        }
+        arxiv_record = {
+            'title': 'Attention Is All You Need', 'authors': [], 'year': 2017,
+            'arxiv_id': '1706.03762v7', 'doi': None,
+        }
+        with patch.object(module.requests, 'get', return_value=not_found) as get, \
+                patch.object(module, 'verify_with_arxiv', return_value=arxiv_record) as arxiv_lookup, \
+                patch.object(module, 'verify_with_semantic_scholar', return_value=None):
+            result = module.verify_citation(entry, ARGS)
+        self.assertEqual((result.status, result.api_source, result.match_score), ('verified', 'arxiv', 1.0))
+        get.assert_not_called()
+        arxiv_lookup.assert_called_once_with('1706.03762')
+
+        doi_only = {k: v for k, v in entry.items() if k not in ('eprint', 'archiveprefix')}
+        with patch.object(module.requests, 'get', return_value=not_found) as get, \
+                patch.object(module, 'verify_with_arxiv', return_value=arxiv_record) as arxiv_lookup, \
+                patch.object(module, 'verify_with_semantic_scholar', return_value=None):
+            result = module.verify_citation(doi_only, ARGS)
+        self.assertEqual((result.status, result.api_source, result.match_score), ('verified', 'arxiv', 1.0))
+        get.assert_not_called()
+        arxiv_lookup.assert_called_once_with('1706.03762')
+
+    def test_arxiv_doi_case_insensitive_and_version_suffix(self):
+        module = load()
+        cases = [
+            ('10.48550/ARXIV.1706.03762', None, '1706.03762', '1706.03762'),
+            ('10.48550/arxiv.1706.03762v2', None, '1706.03762v2', '1706.03762v7'),
+            ('10.48550/ArXiv.1706.03762V2', None, '1706.03762v2', '1706.03762'),
+            ('10.48550/arXiv.1706.03762', '1706.03762v2', '1706.03762v2', '1706.03762v7'),
+            ('10.48550/arXiv.cs/0703001v2', None, 'cs/0703001v2', 'cs/0703001v3'),
+        ]
+        for doi, eprint, requested_id, returned_id in cases:
+            with self.subTest(doi=doi, eprint=eprint, returned_id=returned_id):
+                entry = {
+                    'ENTRYTYPE': 'misc', 'ID': 'arxiv_case',
+                    'title': 'Attention Is All You Need', 'year': '2017', 'doi': doi,
+                }
+                if eprint is not None:
+                    entry['eprint'] = eprint
+                arxiv_record = {
+                    'title': 'Attention Is All You Need', 'authors': [], 'year': 2017,
+                    'arxiv_id': returned_id, 'doi': None,
+                }
+                with patch.object(module.requests, 'get') as get, \
+                        patch.object(module, 'verify_with_arxiv', return_value=arxiv_record) as arxiv_lookup, \
+                        patch.object(module, 'verify_with_semantic_scholar', return_value=None):
+                    result = module.verify_citation(entry, ARGS)
+                self.assertEqual((result.status, result.api_source), ('verified', 'arxiv'))
+                get.assert_not_called()
+                arxiv_lookup.assert_called_once_with(requested_id)
+
+    def test_arxiv_doi_with_different_title_or_mismatched_id_is_not_verified(self):
+        module = load()
+        entry = {
+            'ENTRYTYPE': 'misc', 'ID': 'wrong_title',
+            'title': 'Attention Is All You Need', 'year': '2017',
+            'doi': '10.48550/arXiv.1706.03762',
+        }
+        unrelated = {
+            'title': 'Completely Unrelated Paper About Quantum Dots', 'authors': [], 'year': 2017,
+            'arxiv_id': '1706.03762v1', 'doi': None,
+        }
+        with patch.object(module.requests, 'get') as get, \
+                patch.object(module, 'verify_with_arxiv', return_value=unrelated), \
+                patch.object(module, 'verify_with_semantic_scholar', return_value=None):
+            result = module.verify_citation(entry, ARGS)
+        get.assert_not_called()
+        self.assertEqual((result.status, result.api_source), ('failed', 'arxiv'))
+        self.assertLess(result.match_score, 0.5)
+
+        wrong_paper = dict(unrelated, title='Attention Is All You Need', arxiv_id='1706.09999v1')
+        with patch.object(module.requests, 'get') as get, \
+                patch.object(module, 'verify_with_arxiv', return_value=wrong_paper), \
+                patch.object(module, 'verify_with_semantic_scholar', return_value=None):
+            result = module.verify_citation(entry, ARGS)
+        get.assert_not_called()
+        self.assertEqual((result.status, result.api_source), ('not_found', None))
+
+    def test_arxiv_doi_with_conflicting_eprint_is_not_verified(self):
+        module = load()
+        for doi, eprint in [
+            ('10.48550/arXiv.1706.03762', '2401.12345'),
+            ('10.48550/arXiv.1706.03762v2', '1706.03762v1'),
+            ('10.48550/arXiv.1706.03762', 'not-an-arxiv-id'),
+        ]:
+            with self.subTest(doi=doi, eprint=eprint):
+                entry = {
+                    'ENTRYTYPE': 'misc', 'ID': 'conflict',
+                    'title': 'Attention Is All You Need', 'year': '2017',
+                    'doi': doi, 'eprint': eprint,
+                }
+                matching = {
+                    'title': 'Attention Is All You Need', 'authors': [], 'year': 2017,
+                    'arxiv_id': '1706.03762', 'doi': None,
+                }
+                with patch.object(module.requests, 'get') as get, \
+                        patch.object(module, 'verify_with_arxiv', return_value=matching) as arxiv_lookup, \
+                        patch.object(module, 'verify_with_semantic_scholar', return_value=matching) as s2_lookup:
+                    result = module.verify_citation(entry, ARGS)
+                self.assertEqual((result.status, result.api_source), ('not_found', None))
+                get.assert_not_called()
+                arxiv_lookup.assert_not_called()
+                s2_lookup.assert_not_called()
+
+    def test_non_arxiv_doi_404_keeps_existing_fallback_rules(self):
+        module = load()
+        not_found = types.SimpleNamespace(status_code=404, json=lambda: {})
+        entry = dict(ENTRY, doi='10.1038/does-not-exist')
+        title_hit = {
+            'title': 'Deep learning',
+            'authors': ['Yann LeCun', 'Yoshua Bengio', 'Geoffrey Hinton'],
+            'year': 2015,
+            'arxiv_id': '1505.00001',
+            'doi': None,
+        }
+        with patch.object(module.requests, 'get', return_value=not_found) as get, \
+                patch.object(module, 'verify_with_arxiv', return_value=title_hit), \
+                patch.object(module, 'verify_with_semantic_scholar', return_value=title_hit):
+            result = module.verify_citation(entry, ARGS)
+        get.assert_called_once_with('https://api.crossref.org/works/10.1038/does-not-exist', timeout=10)
+        self.assertEqual((result.status, result.api_source), ('not_found', None))
+
+    def test_entry_with_only_eprint_verifies_as_before(self):
+        module = load()
+        entry = {
+            'ENTRYTYPE': 'misc', 'ID': 'vaswani2017',
+            'title': 'Attention Is All You Need', 'year': '2017',
+            'eprint': '1706.03762', 'archiveprefix': 'arXiv',
+        }
+        arxiv_record = {
+            'title': 'Attention Is All You Need', 'authors': [], 'year': 2017,
+            'doi': None,
+        }
+        with patch.object(module.requests, 'get') as get, \
+                patch.object(module, 'verify_with_arxiv', return_value=arxiv_record) as arxiv_lookup, \
+                patch.object(module, 'verify_with_semantic_scholar', return_value=None):
+            result = module.verify_citation(entry, ARGS)
+        get.assert_not_called()
+        arxiv_lookup.assert_called_once_with('1706.03762')
+        self.assertEqual((result.status, result.api_source, result.match_score), ('verified', 'arxiv', 1.0))
+
+    def test_verify_with_arxiv_uses_resolved_entry_id(self):
+        module = load()
+        fake_arxiv = types.ModuleType('arxiv')
+        paper = types.SimpleNamespace(
+            entry_id='http://arxiv.org/abs/1706.03762v7',
+            title='Attention Is All You Need',
+            authors=[],
+            published=types.SimpleNamespace(year=2017),
+            doi=None,
+        )
+        fake_arxiv.Search = lambda id_list: types.SimpleNamespace(results=lambda: iter([paper]))
+        with patch.object(module, 'arxiv', fake_arxiv, create=True):
+            data = module.verify_with_arxiv('1706.03762')
+        self.assertEqual(data['arxiv_id'], '1706.03762v7')
+
 
 if __name__ == '__main__':
     unittest.main()
