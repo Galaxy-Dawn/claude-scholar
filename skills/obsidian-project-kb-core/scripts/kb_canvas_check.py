@@ -4,14 +4,37 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import posixpath
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 import kb_common as common  # type: ignore
+
+
+def _validate_file_ref(vault_root: Path, file_ref: str) -> str | None:
+    if (
+        Path(file_ref).is_absolute()
+        or PurePosixPath(file_ref).is_absolute()
+        or PureWindowsPath(file_ref).is_absolute()
+    ):
+        return f'absolute-path: {file_ref}'
+    if PureWindowsPath(file_ref).drive:
+        return f'outside-vault: {file_ref}'
+    normalized_ref = posixpath.normpath(file_ref.replace('\\', '/'))
+    if normalized_ref == '..' or normalized_ref.startswith('../') or normalized_ref.startswith('/'):
+        return f'outside-vault: {file_ref}'
+    target = Path(os.path.normpath(vault_root.joinpath(*normalized_ref.split('/'))))
+    if not target.is_relative_to(vault_root):
+        return f'outside-vault: {file_ref}'
+    if not target.exists():
+        return f'missing-target: {file_ref}'
+    if target.is_dir():
+        return f'not-a-file: {file_ref}'
+    return None
 
 
 def parse_args() -> argparse.Namespace:
@@ -49,9 +72,9 @@ def main() -> None:
             if not file_ref:
                 issues.append({'file': rel, 'issue': 'file-node-missing-path'})
                 continue
-            target = binding.vault_path / file_ref
-            if not target.exists():
-                issues.append({'file': rel, 'issue': f'missing-target: {file_ref}'})
+            issue = _validate_file_ref(binding.vault_path, file_ref)
+            if issue is not None:
+                issues.append({'file': rel, 'issue': issue})
 
     payload = {
         'project_id': binding.project_id,
