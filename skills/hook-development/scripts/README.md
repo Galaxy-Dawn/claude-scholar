@@ -4,7 +4,7 @@ These scripts help validate, test, and lint hook implementations before deployme
 
 ## validate-hook-schema.sh
 
-Validates `hooks.json` configuration files for correct structure and common issues.
+Validates hook configuration files in either plugin wrapper format (`{"hooks": {...}}`) or direct settings format (`{"PreToolUse": [...]}`) for correct structure and common issues.
 
 **Usage:**
 ```bash
@@ -15,7 +15,7 @@ Validates `hooks.json` configuration files for correct structure and common issu
 - Valid JSON syntax
 - Required fields present
 - Valid hook event names
-- Proper hook types (command/prompt)
+- Proper hook types (command, http, mcp_tool, prompt, agent) and their required fields
 - Timeout values in valid ranges
 - Hardcoded path detection
 - Prompt hook event compatibility
