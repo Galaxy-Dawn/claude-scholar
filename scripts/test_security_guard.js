@@ -64,6 +64,11 @@ for (const command of [
   'sudo rm -fr /',
   'rm notes.txt && rm -Rf /',
   'rm -rf -- /',
+  'rm -rf foo /',
+  'rm -rf /tmp/a /etc/passwd',
+  'rm -rf /tmp/a /home/alice',
+  'rm -rf foo -- /',
+  '/bin/rm -rf /',
 ]) {
   test('blocks catastrophic rm command: ' + command, () => {
     const { hookSpecificOutput } = runGuard('Bash', { command }, 2);
@@ -84,6 +89,8 @@ for (const command of [
   'git rm -r docs',
   'rm -f a.txt && rm -r /',
   'rm -r /home/alice',
+  'rm -rf build && ls /',
+  'rm -rf build; ls /etc',
 ]) {
   test('requests confirmation for rm command: ' + command, () => {
     const { hookSpecificOutput } = runGuard('Bash', { command });
@@ -94,7 +101,15 @@ for (const command of [
 }
 
 test('leaves ordinary rm and package removal commands to normal permission rules', () => {
-  for (const command of ['rm notes.txt', 'npm rm lodash', 'rm -- -rf /']) {
+  for (const command of [
+    'rm notes.txt',
+    'npm rm lodash',
+    'rm -- -rf /',
+    'xterm -fg white',
+    'alarm -r 10',
+    'perform -rf /',
+    'my-rm -r build',
+  ]) {
     assert.deepEqual(runGuard('Bash', { command }), { continue: true });
   }
 });

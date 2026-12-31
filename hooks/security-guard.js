@@ -67,50 +67,52 @@ const RM_BLOCK_RECURSIVE_TARGETS = [
 
 function inspectRmInvocations(command) {
   const invocations = [];
-  const rmPattern = /rm\s+/g;
+  const rmPattern = /(?:^|[\s;&|(`"'/])rm\s+/g;
   let match;
 
   while ((match = rmPattern.exec(command)) !== null) {
-    const tokens = command.slice(match.index + match[0].length).trim().split(/\s+/);
+    const segment = command.slice(match.index + match[0].length).split(/&&|\|\||[;&|)\r\n`]/, 1)[0];
+    const tokens = segment.trim().split(/\s+/);
     let recursive = false;
     let force = false;
-    let target;
+    let afterDoubleDash = false;
+    const targets = [];
 
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i];
       if (!token) continue;
-      if (token === '--') {
-        target = tokens[i + 1];
-        break;
+      if (!afterDoubleDash && token === '--') {
+        afterDoubleDash = true;
+        continue;
       }
-      if (token.startsWith('--')) {
+      if (!afterDoubleDash && token.startsWith('--')) {
         if (token === '--recursive') recursive = true;
         else if (token === '--force') force = true;
         continue;
       }
-      if (token.startsWith('-') && token.length > 1) {
+      if (!afterDoubleDash && token.startsWith('-') && token.length > 1) {
         if (/[rR]/.test(token)) recursive = true;
         if (token.includes('f')) force = true;
         continue;
       }
-      target = token;
-      break;
+      targets.push(token);
     }
 
-    invocations.push({ recursive, force, target });
+    invocations.push({ recursive, force, targets });
   }
 
   return invocations;
 }
 
 function isCatastrophicRm(command) {
-  for (const { recursive, force, target } of inspectRmInvocations(command)) {
-    if (!target) continue;
-    if (recursive && force && RM_BLOCK_FORCE_TARGETS.some((p) => p.test(target))) {
-      return true;
-    }
-    if (recursive && RM_BLOCK_RECURSIVE_TARGETS.some((p) => p.test(target))) {
-      return true;
+  for (const { recursive, force, targets } of inspectRmInvocations(command)) {
+    for (const target of targets) {
+      if (recursive && force && RM_BLOCK_FORCE_TARGETS.some((p) => p.test(target))) {
+        return true;
+      }
+      if (recursive && RM_BLOCK_RECURSIVE_TARGETS.some((p) => p.test(target))) {
+        return true;
+      }
     }
   }
   return false;
