@@ -275,7 +275,8 @@ class FigureDeliveryCheckTest(unittest.TestCase):
         cap = self.write_file(
             "clean_cap.txt",
             "Panels (a)–(d) report accuracy across folds (n = 12), iterations 1, 2, …, 10, "
-            "case (i) and (ii), step (1), reference [a], and p < 0.05 with m > 2. "
+            "case (i) and (ii), step (1), reference [a], p < 0.05 with m > 2, "
+            "a<b and c>d, a < b and c > d, H<sub>2</sub>O, and <i>p</i> < 0.01. "
             "Does full fine-tuning improve accuracy?\n",
         )
         _, data = self.run_check("fig.svg", "--caption", str(cap), "--json", expected_code=0)
