@@ -102,5 +102,114 @@ class PaperWindowTest(unittest.TestCase):
         self.assertEqual(results, ["2024-12-21", "2025-01-15"])
 
 
+@patch.object(search, "datetime", FixedClock)
+class MergedPaperOrderTest(unittest.TestCase):
+    def merged(self, arxiv_stamps, biorxiv_dates, max_results=10, months=1):
+        entries = [
+            SimpleNamespace(
+                id=f"https://arxiv.org/abs/2601.0000{i}",
+                published_parsed=datetime.fromisoformat(stamp).utctimetuple(),
+                title=f"arXiv {stamp[:10]}",
+                summary="Ranking",
+            )
+            for i, stamp in enumerate(arxiv_stamps)
+        ]
+        feed = SimpleNamespace(entries=entries)
+        records = [
+            {"title": f"Ranking bioRxiv {d!r}", "doi": f"10.1101/{i}", "date": d}
+            for i, d in enumerate(biorxiv_dates)
+        ]
+
+        def fetch(url, timeout):
+            payload = {
+                "messages": [{"status": "ok", "total": str(len(records))}],
+                "collection": records,
+            }
+            return io.BytesIO(json.dumps(payload).encode())
+
+        with patch.object(search.feedparser, "parse", return_value=feed), \
+                patch.object(search, "urlopen", fetch), \
+                redirect_stdout(io.StringIO()):
+            return search.search_papers("ranking", "both", max_results, months, None)
+
+    def test_merged_null_date_does_not_crash_and_sorts_last(self):
+        papers = self.merged(
+            ["2026-01-14T09:00:00", "2026-01-10T09:00:00"],
+            ["2026-01-12", None],
+        )
+        self.assertEqual(
+            [p["title"] for p in papers],
+            ["arXiv 2026-01-14", "Ranking bioRxiv '2026-01-12'", "arXiv 2026-01-10", "Ranking bioRxiv None"],
+        )
+        self.assertIsNone(papers[-1]["published"])
+
+    def test_merged_free_text_dates_sort_last_in_original_order(self):
+        papers = self.merged(
+            ["2026-01-14T09:00:00", "2026-01-10T09:00:00"],
+            ["2026-01-12", "unknown", "not-a-date"],
+        )
+        self.assertEqual(
+            [p["title"] for p in papers],
+            [
+                "arXiv 2026-01-14",
+                "Ranking bioRxiv '2026-01-12'",
+                "arXiv 2026-01-10",
+                "Ranking bioRxiv 'unknown'",
+                "Ranking bioRxiv 'not-a-date'",
+            ],
+        )
+        self.assertEqual(
+            [p["published"] for p in papers],
+            ["2026-01-14", "2026-01-12", "2026-01-10", "unknown", "not-a-date"],
+        )
+
+    def test_merged_non_padded_date_sorts_by_parsed_date(self):
+        papers = self.merged(
+            ["2026-01-14T09:00:00", "2026-01-10T09:00:00"],
+            ["2026-1-9", "2026-01-12", "2026-01-11T08:00:00Z"],
+        )
+        self.assertEqual(
+            [p["title"] for p in papers],
+            [
+                "arXiv 2026-01-14",
+                "Ranking bioRxiv '2026-01-12'",
+                "Ranking bioRxiv '2026-01-11T08:00:00Z'",
+                "arXiv 2026-01-10",
+                "Ranking bioRxiv '2026-1-9'",
+            ],
+        )
+        self.assertEqual(papers[-1]["published"], "2026-1-9")
+
+    def test_merged_max_results_keeps_newest_dated_papers_over_bad_dates(self):
+        for bad_dates in (["2026-01-12", "unknown"], ["2026-01-12", None]):
+            with self.subTest(bad_dates=bad_dates):
+                papers = self.merged(
+                    ["2026-01-14T09:00:00", "2026-01-10T09:00:00"],
+                    bad_dates,
+                    max_results=2,
+                )
+                self.assertEqual(
+                    [p["published"] for p in papers],
+                    ["2026-01-14", "2026-01-12"],
+                )
+
+    def test_merged_all_dated_order_matches_base(self):
+        papers = self.merged(
+            ["2026-01-14T09:00:00", "2026-01-12T09:00:00", "2026-01-10T09:00:00"],
+            ["2026-01-12", "2026-01-11", "2026-01-10"],
+        )
+        self.assertEqual(
+            [(p["source"], p["published"]) for p in papers],
+            [
+                ("arxiv", "2026-01-14"),
+                ("arxiv", "2026-01-12"),
+                ("biorxiv", "2026-01-12"),
+                ("biorxiv", "2026-01-11"),
+                ("arxiv", "2026-01-10"),
+                ("biorxiv", "2026-01-10"),
+            ],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
