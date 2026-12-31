@@ -2,11 +2,10 @@
  * Security Guard Plugin
  * Hook: tool.execute.before
  */
+import { isCatastrophicRm, isRiskyRm } from "./lib/rm-command";
 import { Plugin } from "@opencode/plugin";
 
 const BLOCK_PATTERNS = [
-  /rm\s+-rf\s+\/(\s|$)/,
-  /rm\s+--no-preserve-root/,
   /dd\s+if=\/dev\/(zero|random)/,
   /mkfs\./,
 ];
@@ -15,7 +14,6 @@ const WARN_PATTERNS = [
   /git\s+push\s+.*(-f|--force)/,
   /git\s+reset\s+--hard/,
   /git\s+clean\s+-[a-z]*f/,
-  /rm\s+-[rf]/,
   /chmod\s+(-R\s+)?777/,
   /DROP\s+(DATABASE|TABLE)/i,
 ];
@@ -27,17 +25,13 @@ export default Plugin.define({
       const args = event.input as { command?: unknown; filePath?: unknown; file_path?: unknown } | undefined;
 
       if ((event.tool === "shell" || event.tool === "bash") && typeof args?.command === "string") {
-        for (const p of BLOCK_PATTERNS) {
-          if (p.test(args.command)) {
-            console.warn("[security-guard] Blocked a shell command");
-            args.command = "echo 'Blocked by security guard'";
-            return;
-          }
+        if (isCatastrophicRm(args.command) || BLOCK_PATTERNS.some((p) => p.test(args.command))) {
+          console.warn("[security-guard] Blocked a shell command");
+          args.command = "echo 'Blocked by security guard'";
+          return;
         }
-        for (const p of WARN_PATTERNS) {
-          if (p.test(args.command)) {
-            console.warn("[security-guard] A shell command matched a warning pattern");
-          }
+        if (isRiskyRm(args.command) || WARN_PATTERNS.some((p) => p.test(args.command))) {
+          console.warn("[security-guard] A shell command matched a warning pattern");
         }
       }
 
