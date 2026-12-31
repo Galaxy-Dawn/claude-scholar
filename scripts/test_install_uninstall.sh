@@ -226,7 +226,7 @@ test_non_tty_cancel_keeps_existing_scholar_hook() {
 
 [[hooks]]
 event = "PreToolUse"
-matcher = "Shell|WriteFile|StrReplaceFile"
+matcher = "^(Bash|Shell|Write|WriteFile|Edit|StrReplaceFile)$"
 command = "bash ~/.kimi-code/hooks/security-guard.sh"
 timeout = 5
 TOML
@@ -239,7 +239,7 @@ TOML
 }
 
 test_yes_adds_new_without_removing_existing_scholar_hook() {
-  local home
+  local home count
   home="$(make_home)"
   write_base_config "$home"
   cat >> "$home/.kimi/config.toml" <<'TOML'
@@ -253,9 +253,85 @@ TOML
 
   KIMI_HOME="$home/.kimi" bash "$SETUP_SH" --yes >/dev/null
 
-  grep -q 'command = "bash ~/.kimi-code/hooks/security-guard.sh"' "$home/.kimi/config.toml"
+  count="$(grep -c 'command = "bash ~/.kimi-code/hooks/security-guard.sh"' "$home/.kimi/config.toml")"
+  test "$count" -eq 1
+  grep -Fq 'matcher = "^(Bash|Shell|Write|WriteFile|Edit|StrReplaceFile)$"' "$home/.kimi/config.toml"
+  ! grep -Fq 'matcher = "Shell|WriteFile|StrReplaceFile"' "$home/.kimi/config.toml"
   grep -q 'command = "bash ~/.kimi-code/hooks/session-start.sh"' "$home/.kimi/config.toml"
-  pass "yes adds new hooks without removing existing Scholar hook"
+  pass "yes upgrades legacy matcher without duplicating Scholar hook"
+}
+
+test_upgrade_replaces_old_matcher_and_preserves_user_pretool_hook() {
+  local home count
+  home="$(make_home)"
+  write_base_config "$home"
+  cat >> "$home/.kimi/config.toml" <<'TOML'
+
+[[hooks]]
+event = "PreToolUse"
+matcher = "Shell|WriteFile|StrReplaceFile"
+command = "bash ~/.kimi-code/hooks/security-guard.sh"
+timeout = 5
+
+[[hooks]]
+event = "PreToolUse"
+matcher = "Bash"
+command = "bash ~/.local/hooks/my-pretool-hook.sh"
+timeout = 3
+TOML
+
+  run_setup "$home"
+
+  count="$(grep -c 'command = "bash ~/.kimi-code/hooks/security-guard.sh"' "$home/.kimi/config.toml")"
+  test "$count" -eq 1
+  grep -Fq 'matcher = "^(Bash|Shell|Write|WriteFile|Edit|StrReplaceFile)$"' "$home/.kimi/config.toml"
+  ! grep -Fq 'matcher = "Shell|WriteFile|StrReplaceFile"' "$home/.kimi/config.toml"
+  grep -q 'command = "bash ~/.local/hooks/my-pretool-hook.sh"' "$home/.kimi/config.toml"
+
+  run_uninstall "$home"
+
+  ! grep -q 'command = "bash ~/.kimi-code/hooks/security-guard.sh"' "$home/.kimi/config.toml"
+  grep -q 'command = "bash ~/.local/hooks/my-pretool-hook.sh"' "$home/.kimi/config.toml"
+  pass "upgrade replaces old matcher, keeps user PreToolUse hook, and uninstall cleans new entry"
+}
+
+test_uninstall_removes_legacy_matcher_and_preserves_user_hook() {
+  local home
+  home="$(make_home)"
+  write_base_config "$home"
+  cat >> "$home/.kimi/config.toml" <<'TOML'
+
+[[hooks]]
+event = "PreToolUse"
+matcher = "Shell|WriteFile|StrReplaceFile"
+command = "bash ~/.kimi-code/hooks/security-guard.sh"
+timeout = 5
+
+[[hooks]]
+event = "PreToolUse"
+matcher = "Bash"
+command = "bash ~/.local/hooks/my-pretool-hook.sh"
+timeout = 3
+TOML
+
+  run_uninstall "$home"
+
+  ! grep -q 'command = "bash ~/.kimi-code/hooks/security-guard.sh"' "$home/.kimi/config.toml"
+  grep -q 'command = "bash ~/.local/hooks/my-pretool-hook.sh"' "$home/.kimi/config.toml"
+  pass "uninstall removes legacy matcher entry while preserving user PreToolUse hook"
+}
+
+test_fresh_install_writes_kimi_tool_matcher() {
+  local home
+  home="$(make_home)"
+  write_base_config "$home"
+
+  run_setup "$home"
+
+  grep -Fq 'matcher = "^(Bash|Shell|Write|WriteFile|Edit|StrReplaceFile)$"' "$home/.kimi/config.toml"
+  run_uninstall "$home"
+  ! grep -q 'command = "bash ~/.kimi-code/hooks/security-guard.sh"' "$home/.kimi/config.toml"
+  pass "fresh install writes Kimi Code tool matcher and uninstall removes it"
 }
 
 test_existing_mcp_json_is_preserved_on_uninstall() {
@@ -690,6 +766,9 @@ main() {
   test_user_hooks_path_is_not_removed
   test_non_tty_cancel_keeps_existing_scholar_hook
   test_yes_adds_new_without_removing_existing_scholar_hook
+  test_upgrade_replaces_old_matcher_and_preserves_user_pretool_hook
+  test_uninstall_removes_legacy_matcher_and_preserves_user_hook
+  test_fresh_install_writes_kimi_tool_matcher
   test_existing_mcp_json_is_preserved_on_uninstall
   test_existing_zotero_mcp_server_is_restored_on_uninstall
   test_fresh_mcp_json_keeps_user_added_server_on_uninstall
