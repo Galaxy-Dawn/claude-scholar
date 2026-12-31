@@ -498,6 +498,7 @@ Claude Scholar 目前面向以下 CLI 工作流：
 |---|---|---|
 | Skill | `post-acceptance` | 支持论文录用后的报告、海报和传播材料准备。 |
 | Command | `/presentation` | 生成会议报告的结构和讲解指导。 |
+| Skill | [`research-ppt`](./skills/research-ppt/SKILL.md) | 用 `/presentation` 指定导出 `.pptx`，生成可编辑的幻灯片，每页附讲稿和出处。[配置本地引擎](./skills/research-ppt/references/setup.md)。 |
 | Command | `/poster` | 整理论文内容并生成海报版式与内容指导。 |
 | Command | `/promote` | 起草面向外部传播的摘要、帖子或长帖内容。 |
 

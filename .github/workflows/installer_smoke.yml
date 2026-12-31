@@ -29,6 +29,9 @@ jobs:
       - name: Check security guard decisions
         run: node --test scripts/test_security_guard.js
 
+      - name: Test the Research PPT skill without downloading the renderer
+        run: node --test scripts/test_research_ppt.cjs
+
   installer-smoke:
     runs-on: ubuntu-latest
     steps:

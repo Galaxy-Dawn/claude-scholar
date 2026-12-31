@@ -5,7 +5,7 @@ description: Create conference presentation slides quickly
 
 # Create Conference Presentation
 
-Use the post-acceptance skill to create presentation slides for your accepted paper.
+If the user explicitly asks for a PowerPoint file (PPT or PPTX), use the `research-ppt` skill to export editable slides with sources and speaker notes. Otherwise, follow the `post-acceptance` workflow below for slide planning and speaking guidance.
 
 ## What this command does:
 
