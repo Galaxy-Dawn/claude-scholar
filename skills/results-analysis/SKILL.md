@@ -200,6 +200,12 @@ analysis-output/
     └── ...
 ```
 
+### Optional run environment
+
+When you also want to record or compare the Python environment behind a run, follow
+[Record the run environment](references/run-environment.md). Run it with the
+experiment's interpreter and list the snapshot in `evidence.json` to track changes.
+
 ## Figure interpretation rule
 
 For every major figure, answer all three questions:
