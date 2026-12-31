@@ -23,6 +23,23 @@ if [ ! -f "$SKILL_FILE" ]; then
     exit 1
 fi
 
-# Extract YAML frontmatter (between --- lines)
-# Using sed to extract content between first and second ---
-sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$SKILL_FILE"
+# Extract only the first YAML frontmatter block (opening and closing ---, CRLF-safe)
+FIRST_LINE=$(head -n 1 "$SKILL_FILE" | tr -d '\r')
+if [ "$FIRST_LINE" != "---" ]; then
+    echo "Error: YAML frontmatter opening --- not found in ${SKILL_FILE}" >&2
+    exit 1
+fi
+
+if ! awk '
+    NR == 1 { next }
+    { sub(/\r$/, "") }
+    /^---$/ { closed = 1; exit }
+    { lines[++n] = $0 }
+    END {
+        if (!closed) exit 1
+        for (i = 1; i <= n; i++) print lines[i]
+    }
+' "$SKILL_FILE"; then
+    echo "Error: YAML frontmatter closing --- not found in ${SKILL_FILE}" >&2
+    exit 1
+fi
