@@ -173,6 +173,14 @@ When the user wants to track which claims need a second look after a rerun, foll
 its document and the local files behind its Evidence Records. Record a new snapshot
 only after reviewing that run. In read-only mode, only check an existing snapshot.
 
+### Optional p-value recheck
+
+When the user wants to verify that reported p-values match the reported test
+statistics and degrees of freedom, follow
+[Recheck reported p-values](references/stat-recheck.md). Run the offline check
+read-only on the stats appendix or results table and inspect any flagged lines
+against the original analysis output.
+
 ### 6. Final QA gate
 
 Do not finish until all are true:
