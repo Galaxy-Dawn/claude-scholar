@@ -48,3 +48,53 @@ test('a block takes precedence over confirmation', () => {
   const result = runGuard('Bash', { command: 'rm -rf /' }, 2);
   assert.equal(result.hookSpecificOutput.permissionDecision, 'deny');
 });
+
+for (const command of [
+  'rm -rf /',
+  'rm -fr /',
+  'rm -r -f /',
+  'rm -Rf /',
+  'rm --recursive --force /',
+  'rm -rfv /etc',
+  'rm -r /etc',
+  'rm --recursive /etc',
+  'rm -Rf /home/alice',
+  'rm --recursive --force /Users/alice',
+  'rm -fr /Users/alice/',
+  'sudo rm -fr /',
+  'rm notes.txt && rm -Rf /',
+  'rm -rf -- /',
+]) {
+  test('blocks catastrophic rm command: ' + command, () => {
+    const { hookSpecificOutput } = runGuard('Bash', { command }, 2);
+    assert.equal(hookSpecificOutput?.permissionDecision, 'deny');
+  });
+}
+
+for (const command of [
+  'rm -R build',
+  'rm --recursive build',
+  'rm --force build',
+  'rm -rf build',
+  'rm -vrf build',
+  'rm -fr ~/',
+  'rm -rf "/"',
+  'rm -rf /tmp/x',
+  'echo "rm -rf /"',
+  'git rm -r docs',
+  'rm -f a.txt && rm -r /',
+  'rm -r /home/alice',
+]) {
+  test('requests confirmation for rm command: ' + command, () => {
+    const { hookSpecificOutput } = runGuard('Bash', { command });
+    assert.equal(hookSpecificOutput?.hookEventName, 'PreToolUse');
+    assert.equal(hookSpecificOutput.permissionDecision, 'ask');
+    assert.ok(hookSpecificOutput.permissionDecisionReason.includes('rm -rf'));
+  });
+}
+
+test('leaves ordinary rm and package removal commands to normal permission rules', () => {
+  for (const command of ['rm notes.txt', 'npm rm lodash', 'rm -- -rf /']) {
+    assert.deepEqual(runGuard('Bash', { command }), { continue: true });
+  }
+});
