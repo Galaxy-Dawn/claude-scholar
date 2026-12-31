@@ -38,6 +38,29 @@ check_deps() {
   command -v node >/dev/null || error "Node.js is required (hooks depend on it). Install it first."
 }
 
+validate_existing_settings() {
+  local settings="$CLAUDE_DIR/settings.json"
+  [ -f "$settings" ] || return 0
+
+  local parse_error
+  if ! parse_error="$(CLAUDE_SETTINGS_TARGET="$settings" node <<'NODE' 2>&1
+const fs = require('fs');
+try {
+  const settings = JSON.parse(fs.readFileSync(process.env.CLAUDE_SETTINGS_TARGET, 'utf8'));
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
+    console.error('Expected a JSON object');
+    process.exit(1);
+  }
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
+NODE
+  )"; then
+    error "$settings is not valid JSON (${parse_error}). Fix or remove it, then re-run setup.sh. No files were modified."
+  fi
+}
+
 load_previous_manifest() {
   if [ -f "$MANIFEST_FILE" ]; then
     cp "$MANIFEST_FILE" "$PREVIOUS_MANAGED_PATHS_FILE"
@@ -460,12 +483,6 @@ fs.writeFileSync(metaPath, JSON.stringify({
 }, null, 2) + '\n');
 NODE
 
-  local merge_status=$?
-  if [ "$merge_status" -ne 0 ]; then
-    warn "Auto-merge failed. Please manually copy settings from settings.json.template."
-    return 0
-  fi
-
   # settings.json still counts as created by Claude Scholar if the last install created it.
   if [ -f "$STATE_FILE" ] && CLAUDE_PREVIOUS_INSTALL_STATE="$STATE_FILE" node -e "
     try {
@@ -610,6 +627,7 @@ main() {
   echo ""
 
   check_deps
+  validate_existing_settings
   load_previous_manifest
   detect_legacy_install
 
