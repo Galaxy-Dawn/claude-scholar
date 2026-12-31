@@ -396,7 +396,7 @@ cp /tmp/claude-scholar/AGENTS.zh-CN.md ~/.codex/AGENTS.zh-CN.md
 
 | 类型 | 名字 | 一句话解释 |
 |---|---|---|
-| Skill | `results-analysis` | 生成严格统计、真实科研图和分析附录。 |
+| Skill | `results-analysis` | 生成包含统计分析、科研图和分析附录的产物包。可选用[证据变更检查，定位需要复核的结论](./skills/results-analysis/references/evidence-changes.md)。 |
 | Skill | `results-report` | 把分析产物组织成完整实验后总结报告，明确结论、限制和下一步动作。 |
 
 **工作方式**

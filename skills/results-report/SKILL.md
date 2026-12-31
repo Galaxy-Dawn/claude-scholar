@@ -116,6 +116,12 @@ Minimum required inputs:
 If these are missing, either generate them first with `results-analysis` or explicitly state which claims cannot be supported.
 Do not turn loose CSV/Markdown artifacts into a polished report unless the strict analysis bundle has already validated unit of analysis, primary metric, and claim wording.
 
+If the project tracks an [evidence snapshot](../results-analysis/references/evidence-changes.md),
+run the read-only `check` before reusing its claims. For changed files, identify the affected
+claims and recheck their sources, including the run, comparison, uncertainty and wording.
+If the snapshot cannot be checked, report the gap. Do not replace the baseline to clear
+a warning. An unchanged file still needs the scientific checks above.
+
 ### 3. Write the report as a decision object
 
 This report is not a transcript of outputs.
