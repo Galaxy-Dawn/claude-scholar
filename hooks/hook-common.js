@@ -10,6 +10,30 @@ const path = require('path');
 const { execSync } = require('child_process');
 
 /**
+ * Split `git status --porcelain -z` output into "XY path" entries
+ * @param {string} output - NUL-separated status output
+ * @returns {Array<string>} One entry per changed path
+ */
+function parseStatusEntries(output) {
+  const fields = output.split('\0');
+  const entries = [];
+
+  for (let i = 0; i < fields.length; i++) {
+    const field = fields[i];
+    if (!field) continue;
+
+    // A rename or copy is followed by a second field with the original path.
+    if (/[RC]/.test(field.substring(0, 2)) && fields[i + 1]) {
+      entries.push(`${field.substring(0, 3)}${fields[++i]} -> ${field.substring(3)}`);
+    } else {
+      entries.push(field);
+    }
+  }
+
+  return entries;
+}
+
+/**
  * Get Git status information
  * @param {string} cwd - Current working directory
  * @returns {Object} Git info object
@@ -34,10 +58,11 @@ function getGitInfo(cwd) {
       branch = 'unknown';
     }
 
-    // Get changed files
+    // Get changed files. NUL-separated output keeps both status columns and
+    // reports names as they are on disk, without quotes or octal escapes.
     let changes = '';
     try {
-      changes = execSync('git status --porcelain', {
+      changes = execSync('git status --porcelain -z', {
         cwd,
         encoding: 'utf8',
         stdio: 'pipe'
@@ -46,7 +71,7 @@ function getGitInfo(cwd) {
       changes = '';
     }
 
-    const changeList = changes.trim().split('\n').filter(Boolean);
+    const changeList = parseStatusEntries(changes);
     const hasChanges = changeList.length > 0;
 
     return {
