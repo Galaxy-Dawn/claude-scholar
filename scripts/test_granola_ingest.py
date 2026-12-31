@@ -531,6 +531,100 @@ class GranolaIngestTest(unittest.TestCase):
         self.assertIn('occupied', failed.stderr.lower())
         self.assertEqual({p: p.read_bytes() for p in before}, before)
 
+    def _setup_note_and_folder_with_same_name(self) -> tuple[Path, Path]:
+        note = self.root / 'Knowledge/Old.md'
+        child = self.root / 'Knowledge/Old/A.md'
+        child.parent.mkdir(parents=True)
+        note.write_text('# Old overview\n', encoding='utf-8')
+        child.write_text('# Detail A\n', encoding='utf-8')
+        refs = self.root / 'Writing/Refs.md'
+        refs.write_text('Overview: [[Knowledge/Old]]\nDetail: [[Knowledge/Old/A|detail]]\n', encoding='utf-8')
+        canvas = self.root / 'Maps/Refs.canvas'
+        canvas.write_text(json.dumps({'nodes': [
+            {'id': '1', 'type': 'file', 'file': 'Research/granola-demo/Knowledge/Old.md'},
+            {'id': '2', 'type': 'file', 'file': 'Research/granola-demo/Knowledge/Old/A.md'},
+        ]}) + '\n', encoding='utf-8')
+        self.kb('sync')
+        return refs, canvas
+
+    def _broken_links(self) -> list[dict[str, str]]:
+        result = json.loads(self.run_cli(KB_HELPER.with_name('kb_link_check.py')).stdout)
+        return result['broken_links']
+
+    def test_kb_folder_rename_with_same_named_note_rewrites_moved_files_only(self) -> None:
+        refs, canvas = self._setup_note_and_folder_with_same_name()
+        result = json.loads(self.kb('note-lifecycle', '--mode', 'rename',
+                                    '--note', 'Knowledge/Old', '--dest', 'Knowledge/New').stdout)
+        self.assertEqual((result['from'], result['to']), ('Knowledge/Old', 'Knowledge/New'))
+        self.assertTrue((self.root / 'Knowledge/Old.md').is_file())
+        self.assertFalse((self.root / 'Knowledge/New.md').exists())
+        self.assertTrue((self.root / 'Knowledge/New/A.md').is_file())
+        self.assertFalse((self.root / 'Knowledge/Old').exists())
+        self.assertEqual(refs.read_text(encoding='utf-8'),
+                         'Overview: [[Knowledge/Old]]\nDetail: [[Knowledge/New/A|detail]]\n')
+        canvas_files = [node['file'] for node in json.loads(canvas.read_text(encoding='utf-8'))['nodes']]
+        self.assertEqual(canvas_files, [
+            'Research/granola-demo/Knowledge/Old.md',
+            'Research/granola-demo/Knowledge/New/A.md',
+        ])
+        registry = self.registry.read_text(encoding='utf-8')
+        self.assertIn('[[Knowledge/Old]]', registry)
+        self.assertIn('[[Knowledge/New/A]]', registry)
+        self.assertNotIn('[[Knowledge/Old/A]]', registry)
+        index = self.index.read_text(encoding='utf-8')
+        self.assertIn('- [[Knowledge/Old]]', index)
+        self.assertIn('- [[Knowledge/New/A]]', index)
+        self.assertNotIn('[[Knowledge/Old/A]]', index)
+        self.assertNotIn('[[Knowledge/New]]', (self.root / '00-Hub.md').read_text(encoding='utf-8'))
+        self.assertEqual(self._broken_links(), [])
+
+    def test_kb_folder_archive_with_same_named_note_archives_moved_files_only(self) -> None:
+        refs, canvas = self._setup_note_and_folder_with_same_name()
+        result = json.loads(self.kb('note-lifecycle', '--mode', 'archive', '--note', 'Knowledge/Old').stdout)
+        self.assertEqual((result['from'], result['to']), ('Knowledge/Old', 'Archive/Knowledge/Old'))
+        self.assertTrue((self.root / 'Knowledge/Old.md').is_file())
+        self.assertTrue((self.root / 'Archive/Knowledge/Old/A.md').is_file())
+        self.assertFalse((self.root / 'Knowledge/Old').exists())
+        self.assertEqual(refs.read_text(encoding='utf-8'),
+                         'Overview: [[Knowledge/Old]]\nDetail: [[Archive/Knowledge/Old/A|detail]]\n')
+        canvas_files = [node['file'] for node in json.loads(canvas.read_text(encoding='utf-8'))['nodes']]
+        self.assertEqual(canvas_files, [
+            'Research/granola-demo/Knowledge/Old.md',
+            'Research/granola-demo/Archive/Knowledge/Old/A.md',
+        ])
+        registry = self.registry.read_text(encoding='utf-8')
+        self.assertIn('| Old | [[Knowledge/Old]] | active |', registry)
+        self.assertIn('| A | [[Knowledge/Old/A]] | [[Archive/Knowledge/Old/A]] | manual |', registry)
+        self.assertNotIn('[[Archive/Knowledge/Old]]', registry)
+        index = self.index.read_text(encoding='utf-8')
+        self.assertIn('- [[Knowledge/Old]]', index)
+        self.assertNotIn('[[Knowledge/Old/A]]', index)
+        self.assertEqual(self._broken_links(), [])
+
+    def test_kb_note_rename_with_same_named_folder_leaves_folder_links_untouched(self) -> None:
+        refs, canvas = self._setup_note_and_folder_with_same_name()
+        result = json.loads(self.kb('note-lifecycle', '--mode', 'rename',
+                                    '--note', 'Knowledge/Old.md', '--dest', 'Knowledge/New.md').stdout)
+        self.assertEqual((result['from'], result['to']), ('Knowledge/Old.md', 'Knowledge/New.md'))
+        self.assertTrue((self.root / 'Knowledge/New.md').is_file())
+        self.assertFalse((self.root / 'Knowledge/Old.md').exists())
+        self.assertTrue((self.root / 'Knowledge/Old/A.md').is_file())
+        self.assertEqual(refs.read_text(encoding='utf-8'),
+                         'Overview: [[Knowledge/New]]\nDetail: [[Knowledge/Old/A|detail]]\n')
+        canvas_files = [node['file'] for node in json.loads(canvas.read_text(encoding='utf-8'))['nodes']]
+        self.assertEqual(canvas_files, [
+            'Research/granola-demo/Knowledge/New.md',
+            'Research/granola-demo/Knowledge/Old/A.md',
+        ])
+        registry = self.registry.read_text(encoding='utf-8')
+        self.assertIn('[[Knowledge/New]]', registry)
+        self.assertIn('[[Knowledge/Old/A]]', registry)
+        self.assertNotIn('[[Knowledge/Old]]', registry)
+        index = self.index.read_text(encoding='utf-8')
+        self.assertIn('- [[Knowledge/New]]', index)
+        self.assertIn('- [[Knowledge/Old/A]]', index)
+        self.assertEqual(self._broken_links(), [])
+
     def test_sync_preserves_meeting_title_and_status_across_sections(self) -> None:
         first = self.ingest(title='Original meeting title')
         [(source_id, old_link)] = self.granola_registry_entries()
