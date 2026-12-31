@@ -22,6 +22,7 @@ from typing import Dict, List, Optional, Tuple
 from dataclasses import dataclass, asdict
 import re
 from difflib import SequenceMatcher
+from urllib.parse import urlsplit
 
 # 尝试导入 bibtexparser
 try:
@@ -281,6 +282,48 @@ def normalize_crossref_work(work: Dict) -> Dict:
     return data
 
 
+_ARXIV_ID_RE = re.compile(r'^([0-9]{4}\.[0-9]{4,5}|[a-z][a-z-]*/[0-9]{7})(v[1-9][0-9]*)?$', re.IGNORECASE)
+_ARXIV_DOI_RE = re.compile(
+    r'^10\.48550/arxiv\.([0-9]{4}\.[0-9]{4,5}|[a-z][a-z-]*/[0-9]{7})(v[1-9][0-9]*)?$',
+    re.IGNORECASE,
+)
+
+
+def parse_arxiv_id(value: object) -> Optional[Tuple[str, str]]:
+    """解析 arXiv 编号，返回 (不含版本的基础编号, 小写版本号或空串)。"""
+    if not isinstance(value, str):
+        return None
+    match = _ARXIV_ID_RE.fullmatch(value.strip())
+    if not match:
+        return None
+    return match.group(1).lower(), (match.group(2) or '').lower()
+
+
+def arxiv_id_from_doi(doi: str) -> Optional[Tuple[str, str]]:
+    """从 arXiv DataCite DOI 解析 (基础编号, 版本号或空串)。"""
+    if not isinstance(doi, str):
+        return None
+    match = _ARXIV_DOI_RE.fullmatch(doi.strip())
+    if not match:
+        return None
+    return match.group(1).lower(), (match.group(2) or '').lower()
+
+
+def merge_arxiv_ids(*parsed_ids: Optional[Tuple[str, str]]) -> Optional[Tuple[str, str]]:
+    """合并多个 arXiv 编号；同一论文保留明确版本，编号或版本冲突时返回 None。"""
+    base, version = '', ''
+    for parsed in parsed_ids:
+        if parsed is None:
+            return None
+        p_base, p_ver = parsed
+        if base and base != p_base:
+            return None
+        if version and p_ver and version != p_ver:
+            return None
+        base, version = p_base, version or p_ver
+    return (base, version) if base else None
+
+
 def same_doi(requested: str, actual: object) -> bool:
     return isinstance(actual, str) and bool(requested.strip()) and requested.strip().casefold() == actual.strip().casefold()
 
@@ -307,11 +350,13 @@ def verify_with_arxiv(arxiv_id: str) -> Optional[Dict]:
     try:
         search = arxiv.Search(id_list=[arxiv_id])
         paper = next(search.results())
+        entry_id = getattr(paper, 'entry_id', '') or ''
+        resolved_id = urlsplit(str(entry_id)).path.removeprefix('/abs/') or arxiv_id
         return {
             'title': paper.title,
             'authors': [a.name for a in paper.authors],
             'year': paper.published.year,
-            'arxiv_id': arxiv_id,
+            'arxiv_id': resolved_id,
             'doi': getattr(paper, 'doi', None),
         }
     except Exception as e:
@@ -348,9 +393,11 @@ def verify_existence(entry: Dict) -> Tuple[bool, Optional[str], Optional[Dict]]:
     Returns:
         (exists, api_source, api_data)
     """
-    # 策略 1: DOI 优先
-    doi = (entry.get('doi') or '').strip()
-    if doi:
+    # 策略 1: DOI 优先（arXiv DOI 注册在 DataCite，改由 arXiv 验证）
+    raw_doi = entry.get('doi')
+    doi = raw_doi.strip() if isinstance(raw_doi, str) else ''
+    doi_arxiv = arxiv_id_from_doi(doi) if doi else None
+    if doi and not doi_arxiv:
         data = verify_with_crossref(doi)
         if data and (
             (entry.get('title') and data.get('title'))
@@ -358,18 +405,36 @@ def verify_existence(entry: Dict) -> Tuple[bool, Optional[str], Optional[Dict]]:
         ):
             return True, 'crossref', data
 
-    # 策略 2: arXiv ID
-    if 'eprint' in entry or 'arxiv' in entry.get('note', '').lower():
-        arxiv_id = entry.get('eprint', '')
+    # 策略 2: arXiv ID（含 arXiv DOI）
+    arxiv_id = ''
+    if doi_arxiv:
+        raw_eprint = entry.get('eprint')
+        eprint = raw_eprint.strip() if isinstance(raw_eprint, str) else ''
+        if eprint:
+            eprint_id = parse_arxiv_id(re.sub(r'^arxiv:\s*', '', eprint, flags=re.IGNORECASE))
+            merged = merge_arxiv_ids(doi_arxiv, eprint_id)
+            if merged is None:
+                return False, None, None
+            arxiv_id = merged[0] + merged[1]
+        else:
+            arxiv_id = doi_arxiv[0] + doi_arxiv[1]
+    elif 'eprint' in entry or 'arxiv' in (entry.get('note') or '').lower():
+        raw_eprint = entry.get('eprint')
+        arxiv_id = raw_eprint.strip() if isinstance(raw_eprint, str) else ''
         if not arxiv_id:
             # 尝试从 note 中提取
-            match = re.search(r'arXiv:(\d{4}\.\d{4,5})', entry.get('note', ''))
+            match = re.search(r'arXiv:(\d{4}\.\d{4,5})', entry.get('note') or '')
             if match:
                 arxiv_id = match.group(1)
 
-        if arxiv_id:
-            data = verify_with_arxiv(arxiv_id)
-            if data and (not doi or same_doi(doi, data.get('doi'))):
+    if arxiv_id:
+        data = verify_with_arxiv(arxiv_id)
+        if data:
+            if doi_arxiv:
+                actual_arxiv = parse_arxiv_id(data.get('arxiv_id'))
+                if actual_arxiv and actual_arxiv[0] == doi_arxiv[0]:
+                    return True, 'arxiv', data
+            elif not doi or same_doi(doi, data.get('doi')):
                 return True, 'arxiv', data
 
     # 策略 3: 通用搜索
