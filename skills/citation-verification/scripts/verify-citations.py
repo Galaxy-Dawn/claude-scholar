@@ -152,11 +152,12 @@ def extract_latex_citations(tex_file: str) -> List[str]:
         with open(tex_file, 'r', encoding='utf-8') as f:
             content = f.read()
 
-        # LaTeX、natbib 和 biblatex 的单组引用命令，支持星号及前后注。
+        # LaTeX、natbib 和 biblatex 的单组引用命令，支持星号及前后注；\nocite 同样计入已引用。
         cite_pattern = (
             r'\\(?:[Cc]ite(?:p|t|alp|alt|author|year|yearpar|num)?'
             r'|[Pp]arencite|[Tt]extcite|[Aa]utocite|[Ff]ootcite|[Ss]martcite|supercite|fullcite)'
             r'\*?(?:\s*\[[^\]]*\]){0,2}\s*\{([^}]+)\}'
+            r'|\\nocite\s*\{([^}]+)\}'
         )
         # Preserve escaped backslashes and percent signs before dropping TeX comments.
         content = re.sub(r'(\\[\\%])|%[^\r\n]*', r'\1', content)
@@ -164,8 +165,9 @@ def extract_latex_citations(tex_file: str) -> List[str]:
 
         # 展开多个引用
         all_keys = []
-        for cite in citations:
-            keys = [k.strip() for k in cite.split(',')]
+        for match in citations:
+            cite = match[0] or match[1]
+            keys = [k.strip() for k in cite.split(',') if k.strip()]
             all_keys.extend(keys)
 
         return list(set(all_keys))  # 去重
@@ -246,10 +248,11 @@ def check_citation_consistency(tex_keys: List[str], bib_keys: List[str]) -> Dict
     """
     tex_set = set(tex_keys)
     bib_set = set(bib_keys)
+    cited_keys = tex_set - {'*'}
 
     return {
-        'undefined': list(tex_set - bib_set),
-        'unused': list(bib_set - tex_set)
+        'undefined': list(cited_keys - bib_set),
+        'unused': [] if '*' in tex_set else list(bib_set - cited_keys)
     }
 
 
