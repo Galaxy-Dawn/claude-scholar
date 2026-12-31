@@ -48,6 +48,7 @@ test_created_config_roundtrip() {
   assert_file_exists "$home/skills/granola-meeting-ingest/references/GRANOLA-MEETING-NOTES.md"
   assert_file_exists "$home/skills/granola-meeting-ingest/scripts/ingest_granola.py"
   python3 -B "$home/skills/granola-meeting-ingest/scripts/ingest_granola.py" --help >/dev/null
+  python3 -B "$home/skills/results-analysis/scripts/evidence_changes.py" --help >/dev/null
   node - "$home/opencode.jsonc" <<'NODE'
 const fs = require('fs');
 const { mcp = {} } = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));

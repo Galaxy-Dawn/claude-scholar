@@ -291,7 +291,7 @@ OpenCode で Granola の会議を選ぶかローカルのエクスポートを�
 
 | 種類 | 名前 | 一行説明 |
 |---|---|---|
-| Skill | `results-analysis` | 厳密統計、実際の科研図、分析付録から成る分析パッケージを生成する |
+| Skill | `results-analysis` | 統計と図表を含む分析一式を作成。必要に応じて[ファイルの変更後に再確認が必要な主張を特定](./skills/results-analysis/references/evidence-changes.md)できます。 |
 | Skill | `results-report` | 分析成果物を、結論・制約・次アクションが明確な完全な実験レポートへまとめる |
 | Command | `/analyze-results` | 厳密分析から最終レポート生成までを一括実行する |
 
