@@ -56,27 +56,103 @@ function canonicalPath(p) {
   }
 }
 
+const RM_BLOCK_FORCE_TARGETS = [
+  /^\/$/,
+  /^\/home\/[^\/\s]*\/?$/,
+  /^\/Users\/[^\/\s]*\/?$/,
+];
+const RM_BLOCK_RECURSIVE_TARGETS = [
+  /^\/(etc|usr|bin|sbin)(\/|$)/,
+];
+
+function inspectRmInvocations(command) {
+  const invocations = [];
+  const source = command.replace(/\\\r?\n/g, ' ');
+  // Skip names that only end in rm (xterm, my-rm), but keep \rm, /bin/rm and $(rm.
+  const rmPattern = /(?<![\w.-])rm\s+/g;
+  let match;
+
+  while ((match = rmPattern.exec(source)) !== null) {
+    const segment = source.slice(match.index + match[0].length).split(/[;|)\r\n`]|(?<!>)&/, 1)[0];
+    const tokens = segment.trim().split(/\s+/);
+    let recursive = false;
+    let force = false;
+    let afterDoubleDash = false;
+    const targets = [];
+
+    for (let i = 0; i < tokens.length; i++) {
+      const token = tokens[i];
+      if (!token) continue;
+      if (token.startsWith('#')) break;
+      if (/^\d*(>>?|<)$/.test(token)) {
+        i++;
+        continue;
+      }
+      if (!afterDoubleDash && token === '--') {
+        afterDoubleDash = true;
+        continue;
+      }
+      if (!afterDoubleDash && token.startsWith('--')) {
+        if (token === '--recursive') recursive = true;
+        else if (token === '--force') force = true;
+        continue;
+      }
+      if (!afterDoubleDash && token.startsWith('-') && token.length > 1) {
+        if (/[rR]/.test(token)) recursive = true;
+        if (token.includes('f')) force = true;
+        continue;
+      }
+      targets.push(token);
+    }
+
+    invocations.push({ recursive, force, targets });
+  }
+
+  return invocations;
+}
+
+function isCatastrophicRm(command) {
+  for (const { recursive, force, targets } of inspectRmInvocations(command)) {
+    for (const target of targets) {
+      if (recursive && force && RM_BLOCK_FORCE_TARGETS.some((p) => p.test(target))) {
+        return true;
+      }
+      if (recursive && RM_BLOCK_RECURSIVE_TARGETS.some((p) => p.test(target))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function isRiskyRm(command) {
+  return inspectRmInvocations(command).some(({ recursive, force }) => recursive || force);
+}
+
 // === Bash command security check ===
 if (toolName === 'Bash') {
   const command = input.tool_input?.command || '';
 
   // Tier 1: Block — catastrophic, no recovery
   const blockPatterns = [
-    /rm\s+-rf\s+\/(\s|$)/,                       // rm -rf /
     /rm\s+--no-preserve-root/,                    // rm --no-preserve-root
     /dd\s+if=\/dev\/(zero|random)/,               // dd from /dev/zero or /dev/random
     />\s*\/dev\/(sd|nvme|vda)/,                   // Write to block devices
     /mkfs\./,                                      // Format filesystem
-    /rm\s+-rf?\s+\/(etc|usr|bin|sbin)(\/|\s|$)/,  // Remove system dirs
-    /rm\s+-rf\s+\/home\/[^\/\s]*\/?(\s|$)/,       // Remove user home dir
-    /rm\s+-rf\s+\/Users\/[^\/\s]*\/?(\s|$)/,      // Remove macOS user dir
   ];
 
-  for (const pattern of blockPatterns) {
-    if (pattern.test(command)) {
-      decision = 'deny';
-      reason = 'Catastrophic command detected';
-      break;
+  if (isCatastrophicRm(command)) {
+    decision = 'deny';
+    reason = 'Catastrophic command detected';
+  }
+
+  if (decision === 'allow') {
+    for (const pattern of blockPatterns) {
+      if (pattern.test(command)) {
+        decision = 'deny';
+        reason = 'Catastrophic command detected';
+        break;
+      }
     }
   }
 
@@ -87,7 +163,7 @@ if (toolName === 'Bash') {
       { pattern: /git\s+reset\s+--hard/, label: 'git reset --hard (discards all uncommitted changes)' },
       { pattern: /git\s+clean\s+-[a-z]*f/, label: 'git clean -f (permanently deletes untracked files)' },
       { pattern: /git\s+(checkout|restore)\s+\./, label: 'git checkout/restore . (discards all working tree changes)' },
-      { pattern: /rm\s+-[rf]/, label: 'rm -rf (recursive/force delete)' },
+      { test: isRiskyRm, label: 'rm -rf (recursive/force delete)' },
       { pattern: /chmod\s+(-R\s+)?777/, label: 'chmod 777 (world-writable permissions)' },
       { pattern: /npm\s+publish/, label: 'npm publish (publishes package to registry)' },
       { pattern: /pip\s+upload|twine\s+upload/, label: 'pip/twine upload (publishes package to PyPI)' },
@@ -98,9 +174,9 @@ if (toolName === 'Bash') {
       { pattern: /TRUNCATE\s+TABLE/i, label: 'SQL TRUNCATE (empties entire table)' },
     ];
 
-    for (const { pattern, label } of confirmPatterns) {
-      if (pattern.test(command)) {
-        confirmLabel = label;
+    for (const entry of confirmPatterns) {
+      if (entry.test ? entry.test(command) : entry.pattern.test(command)) {
+        confirmLabel = entry.label;
         break;
       }
     }
