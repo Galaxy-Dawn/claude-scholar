@@ -56,6 +56,29 @@ require_install_metadata() {
   [ -f "$STATE_FILE" ] || error "Missing $STATE_FILE. Refusing to guess settings ownership."
 }
 
+validate_existing_settings() {
+  local settings="$CLAUDE_DIR/settings.json"
+  [ -f "$settings" ] || return 0
+
+  local parse_error
+  if ! parse_error="$(CLAUDE_SETTINGS_TARGET="$settings" node <<'NODE' 2>&1
+const fs = require('fs');
+try {
+  const settings = JSON.parse(fs.readFileSync(process.env.CLAUDE_SETTINGS_TARGET, 'utf8'));
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
+    console.error('Expected a JSON object');
+    process.exit(1);
+  }
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
+NODE
+  )"; then
+    error "$settings is not valid JSON (${parse_error}). Fix or remove it, then re-run uninstall.sh. No files were removed."
+  fi
+}
+
 backup_target() {
   local target="$1"
   [ -e "$target" ] || return 0
@@ -287,6 +310,7 @@ remove_metadata_files() {
 main() {
   parse_args "$@"
   require_install_metadata
+  validate_existing_settings
 
   echo ""
   echo "╔══════════════════════════════════════╗"

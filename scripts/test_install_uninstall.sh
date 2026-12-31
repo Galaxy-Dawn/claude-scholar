@@ -487,6 +487,93 @@ PY
   pass "uninstall preserves existing hook scripts and cleans launchers missing their shared helper"
 }
 
+test_invalid_settings_json_fails_safely() {
+  local home name content out backups_before backups_after
+  local -a case_names=(trailing-comma comment empty)
+  local -a case_contents=(
+    $'{\n  "model": "opus",\n}\n'
+    $'// comment\n{\n  "model": "opus"\n}\n'
+    ''
+  )
+
+  for idx in "${!case_names[@]}"; do
+    name="${case_names[$idx]}"
+    content="${case_contents[$idx]}"
+    home="$(make_home)"
+    mkdir -p "$home/.claude"
+    printf '%s' "$content" > "$home/.claude/settings.json"
+    printf '{"sentinel":"keep"}\n' > "$home/.claude/settings.json.bak"
+    cp "$home/.claude/settings.json" "$home/settings-before.json"
+    cp "$home/.claude/settings.json.bak" "$home/settings-bak-before.json"
+
+    if out="$(HOME="$home" bash "$SETUP_SH" 2>&1)"; then
+      echo "[FAIL] setup.sh should fail on invalid settings.json ($name)"
+      exit 1
+    fi
+    [[ "$out" == *"is not valid JSON"* ]]
+    [[ "$out" != *"SyntaxError"* ]]
+    [[ "$out" != *"Done!"* ]]
+    cmp "$home/settings-before.json" "$home/.claude/settings.json"
+    cmp "$home/settings-bak-before.json" "$home/.claude/settings.json.bak"
+    test ! -e "$home/.claude/CLAUDE.md"
+    test ! -e "$home/.claude/.claude-scholar-manifest.txt"
+    test ! -e "$home/.claude/.claude-scholar-install-state"
+    test ! -d "$home/.claude/.claude-scholar-backups"
+    rm -rf "$home"
+  done
+
+  home="$(make_home)"
+  run_setup "$home"
+  printf '{"sentinel":"earlier-good-backup"}\n' > "$home/.claude/settings.json.bak"
+  cp "$home/.claude/settings.json.bak" "$home/settings-bak-before.json"
+  cp "$home/.claude/.claude-scholar-install-state" "$home/state-before.json"
+  cp "$home/.claude/.claude-scholar-manifest.txt" "$home/manifest-before.txt"
+  backups_before="$(find "$home/.claude/.claude-scholar-backups" -type f 2>/dev/null | sort || true)"
+
+  for idx in "${!case_names[@]}"; do
+    name="${case_names[$idx]}"
+    content="${case_contents[$idx]}"
+    printf '%s' "$content" > "$home/.claude/settings.json"
+    cp "$home/.claude/settings.json" "$home/settings-before.json"
+
+    if out="$(HOME="$home" bash "$SETUP_SH" 2>&1)"; then
+      echo "[FAIL] setup.sh should fail on invalid settings.json during reinstall ($name)"
+      exit 1
+    fi
+    [[ "$out" == *"is not valid JSON"* ]]
+    [[ "$out" != *"SyntaxError"* ]]
+    [[ "$out" != *"Done!"* ]]
+    cmp "$home/settings-before.json" "$home/.claude/settings.json"
+    cmp "$home/settings-bak-before.json" "$home/.claude/settings.json.bak"
+    cmp "$home/state-before.json" "$home/.claude/.claude-scholar-install-state"
+    cmp "$home/manifest-before.txt" "$home/.claude/.claude-scholar-manifest.txt"
+    backups_after="$(find "$home/.claude/.claude-scholar-backups" -type f 2>/dev/null | sort || true)"
+    test "$backups_before" = "$backups_after"
+
+    if out="$(HOME="$home" bash "$UNINSTALL_SH" 2>&1)"; then
+      echo "[FAIL] uninstall.sh should fail cleanly on invalid settings.json ($name)"
+      exit 1
+    fi
+    [[ "$out" == *"is not valid JSON"* ]]
+    [[ "$out" != *"SyntaxError"* ]]
+    cmp "$home/settings-before.json" "$home/.claude/settings.json"
+    test -f "$home/.claude/CLAUDE.md"
+    cmp "$home/state-before.json" "$home/.claude/.claude-scholar-install-state"
+    cmp "$home/manifest-before.txt" "$home/.claude/.claude-scholar-manifest.txt"
+  done
+
+  # After repairing settings.json, setup and uninstall both succeed cleanly.
+  printf '{"model":"opus"}\n' > "$home/.claude/settings.json"
+  run_setup "$home"
+  run_uninstall "$home"
+  python3 - "$home/.claude/settings.json" <<'PY'
+import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data == {"model": "opus"}, data
+PY
+  pass "invalid settings.json fails safely without overwriting backups or half-installing"
+}
+
 main() {
   bash -n "$SETUP_SH"
   bash -n "$UNINSTALL_SH"
@@ -503,6 +590,7 @@ main() {
   test_reinstall_preserves_customized_settings
   test_legacy_install_upgrade_adopts_existing_files
   test_overlapping_mcp_keys_do_not_trigger_legacy_adoption
+  test_invalid_settings_json_fails_safely
 }
 
 main "$@"
