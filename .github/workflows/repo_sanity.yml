@@ -25,6 +25,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Test report number tracing
+        run: python3 -B scripts/test_report_numbers.py
+
       - name: Test literature canvas output and workflow guidance
         run: python3 -B scripts/test_literature_canvas.py
 

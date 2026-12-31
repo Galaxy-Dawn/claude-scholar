@@ -135,6 +135,13 @@ Each section must answer a real question:
 
 Read `references/decision-oriented-analysis.md` for the expected reasoning depth.
 
+### Optional number tracing
+
+To check whether numbers in a drafted report appear in its source tables, follow
+[Trace report numbers](references/number-tracing.md). Run the read-only check against
+`stats-appendix.md` or source CSV/TSV/JSON tables, and record derived values there if
+they should be traced.
+
 ### 4. Interpret figures inside the report
 
 Do not only attach figures.
@@ -189,4 +196,5 @@ Load only what is needed:
 - `references/statistical-completeness.md`
 - `references/decision-oriented-analysis.md`
 - `references/EVIDENCE-PROPAGATION.md`
+- `references/number-tracing.md`
 - `examples/example-results-report.md`
