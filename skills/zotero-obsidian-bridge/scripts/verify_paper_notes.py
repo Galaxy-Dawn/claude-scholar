@@ -28,7 +28,7 @@ REQUIRED_FRONTMATTER_FIELDS = (
 )
 
 ZOTERO_KEY_RE = re.compile(r'''^zotero_key:[ \t]*(["']?)(?P<key>[A-Z0-9]+)\1(?:[ \t]+#.*)?[ \t]*$''', re.MULTILINE)
-FRONTMATTER_RE = re.compile(r'^\ufeff?---\n(.*?)\n---\n', re.DOTALL)
+FRONTMATTER_RE = re.compile(r'^\ufeff?---\n(.*?)^---[ \t]*$', re.DOTALL | re.MULTILINE)
 FIELD_RE_TEMPLATE = r'^{}:\s*'
 INVENTORY_ROW_RE = re.compile(r'^\|\s*([A-Z0-9]+)\s*\|\s*(.*?)\|\s*(.*?)\|\s*(.*?)\|\s*$')
 
