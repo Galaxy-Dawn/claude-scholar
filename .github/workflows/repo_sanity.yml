@@ -28,6 +28,9 @@ jobs:
       - name: Test Granola meeting ingestion
         run: python3 scripts/test_granola_ingest.py
 
+      - name: Test evidence snapshots and affected claims
+        run: python3 -B scripts/test_evidence_changes.py
+
       - name: Check tracked top-level docs for obvious machine-specific paths
         run: |
           set -euo pipefail
