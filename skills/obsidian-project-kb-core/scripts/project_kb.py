@@ -374,7 +374,18 @@ def replace_links_in_text(content: str, old_rel: str, new_rel: str | None) -> st
     return re.sub(r'\[\[([^\]]+)\]\]', repl, content)
 
 
-def rewrite_project_references(project_root: Path, old_rel: str, new_rel: str | None) -> list[str]:
+def moved_files(project_root: Path, source: Path) -> list[str]:
+    """List the project paths that move with a note, or with every file inside a folder."""
+    files = (path for path in source.rglob('*') if not path.is_dir()) if source.is_dir() else (source,)
+    return sorted(path.relative_to(project_root).as_posix() for path in files)
+
+
+def rewrite_project_references(project_root: Path, moves: dict[str, str | None]) -> list[str]:
+    """Point links at each moved file; moves maps an old project path to its new one, or None when purged."""
+    markers = {old_rel.replace('\\', '/'): '' if new_rel is None else new_rel.replace('\\', '/')
+               for old_rel, new_rel in moves.items()}
+    # One pass with the longest path first, so a replaced canvas path is never matched again.
+    canvas_paths = re.compile('|'.join(re.escape(marker) for marker in sorted(markers, key=len, reverse=True)))
     touched: list[str] = []
     for path in sorted(project_root.rglob('*')):
         if path.is_dir():
@@ -383,16 +394,15 @@ def rewrite_project_references(project_root: Path, old_rel: str, new_rel: str | 
         if rel == '02-Index.md' or rel.startswith('_system/'):
             continue
         if path.suffix == '.md':
-            before = common.read_text(path)
-            after = replace_links_in_text(before, old_rel, new_rel)
+            before = after = common.read_text(path)
+            for old_rel, new_rel in moves.items():
+                after = replace_links_in_text(after, old_rel, new_rel)
             if after != before:
                 common.write_text(path, after)
                 touched.append(str(path))
-        elif path.suffix == '.canvas':
+        elif path.suffix == '.canvas' and markers:
             before = common.read_text(path)
-            marker_old = old_rel.replace('\\', '/')
-            marker_new = '' if new_rel is None else new_rel.replace('\\', '/')
-            after = before.replace(marker_old, marker_new) if marker_old in before else before
+            after = canvas_paths.sub(lambda match: markers[match.group(0)], before)
             if after != before:
                 common.write_text(path, after)
                 touched.append(str(path))
@@ -478,36 +488,46 @@ def note_lifecycle(binding: common.Binding, mode: str, note: str, dest: str = ''
                 moved_path = target / source.name
             moved_path = on_disk_rename_path(binding.project_root, moved_path, keep_name=same_target)
             target_rel = moved_path.relative_to(binding.project_root).as_posix()
-            source_link = common.wikilink(source_rel).casefold()
-            target_link = common.wikilink(target_rel).casefold()
+            folder = source.is_dir()
             rows = common.parse_registry_md(common.registry_path(binding.project_root))
-            involved = [row for entries in rows.values() for row in entries
-                        if row.get('Path', '').casefold() in (source_link, target_link)]
-            if any(row.get('Source Key') for row in involved):
-                occupied = target_exists and not same_target
-                reserved = source_link != target_link and any(
-                    row['Path'].casefold() == target_link for row in involved)
-                if occupied or reserved:
-                    raise SystemExit(f'The rename destination is occupied or reserved: {target_rel}')
             rels, content_paths = canonical_paths_after_rename(binding.project_root, source, moved_path)
+            # A folder is not a note: links, registry rows and the meeting guard follow the files inside it.
+            moves = {previous: current for current, previous in sorted(content_paths.items())}
+            for previous, current in moves.items():
+                source_link = common.wikilink(previous).casefold()
+                target_link = common.wikilink(current).casefold()
+                involved = [row for entries in rows.values() for row in entries
+                            if row.get('Path', '').casefold() in (source_link, target_link)]
+                if any(row.get('Source Key') for row in involved):
+                    occupied = target_exists and not same_target
+                    reserved = source_link != target_link and any(
+                        row['Path'].casefold() == target_link for row in involved)
+                    if occupied or reserved:
+                        raise SystemExit(f'The rename destination is occupied or reserved: {current}')
             reconcile_registry(
-                binding.project_root, rels, rows, renamed=(source_rel, target_rel), content_paths=content_paths,
+                binding.project_root, rels, rows, renamed=None if folder else (source_rel, target_rel),
+                content_paths=content_paths,
             )
             ensure_parent(target)
             shutil.move(str(source), str(target))
-            rewritten = rewrite_project_references(binding.project_root, source_rel, target_rel)
+            rewritten = rewrite_project_references(binding.project_root, moves)
             common.write_registry(binding.project_root, rows)
             common.update_index(binding.project_root)
             source_label = Path(source_rel).stem.replace('-', ' ')
             target_link = target_rel[:-3] if target_rel.endswith('.md') else target_rel
-            common.prepend_recent_change(binding.project_root, f'{common.now_iso()}: renamed {source_label} -> [[{target_link}]].')
+            change = f'folder {source_rel} -> {target_rel}' if folder else f'{source_label} -> [[{target_link}]]'
+            common.prepend_recent_change(binding.project_root, f'{common.now_iso()}: renamed {change}.')
             return {'mode': mode, 'from': source_rel, 'to': target_rel, 'rewritten_paths': rewritten}
 
         if mode == 'archive':
             archived = binding.project_root / 'Archive' / source_rel
             archived_rel = archived.relative_to(binding.project_root).as_posix()
+            folder = source.is_dir()
+            moves = {rel: f'Archive/{rel}' for rel in moved_files(binding.project_root, source)}
+            # A folder is archived note by note; files the registry does not track only move.
+            noted = set(common.scan_canonical_relpaths(binding.project_root)) if folder else {source_rel}
             history = common.parse_registry_md(common.registry_path(binding.project_root))['Archive']
-            links = {common.wikilink(archived_rel).casefold(), f'[[{archived_rel}]]'.casefold()}
+            links = {link.casefold() for rel in moves.values() for link in (common.wikilink(rel), f'[[{rel}]]')}
             if os.path.lexists(archived) or any(row['Archived Path'].casefold() in links for row in history):
                 raise SystemExit(
                     f'The archive destination is occupied or reserved: {archived_rel}. '
@@ -515,15 +535,18 @@ def note_lifecycle(binding: common.Binding, mode: str, note: str, dest: str = ''
                 )
             ensure_parent(archived)
             shutil.move(str(source), str(archived))
-            rewritten = rewrite_project_references(binding.project_root, source_rel, archived_rel)
-            common.registry_archive(binding.project_root, source_rel, archived_rel, reason=reason)
+            rewritten = rewrite_project_references(binding.project_root, moves)
+            for rel in moves:
+                if rel in noted:
+                    common.registry_archive(binding.project_root, rel, moves[rel], reason=reason)
             common.update_index(binding.project_root)
-            common.prepend_recent_change(binding.project_root, f'{common.now_iso()}: archived [[{source_rel[:-3] if source_rel.endswith(".md") else source_rel}]].')
+            label = f'folder {source_rel}' if folder else f'[[{source_rel[:-3] if source_rel.endswith(".md") else source_rel}]]'
+            common.prepend_recent_change(binding.project_root, f'{common.now_iso()}: archived {label}.')
             return {'mode': mode, 'from': source_rel, 'to': archived_rel, 'rewritten_paths': rewritten}
 
         if mode == 'purge':
             source.unlink()
-            rewritten = rewrite_project_references(binding.project_root, source_rel, None)
+            rewritten = rewrite_project_references(binding.project_root, {source_rel: None})
             common.registry_remove_path(binding.project_root, source_rel, reason=reason)
             common.update_index(binding.project_root)
             common.prepend_recent_change(binding.project_root, f'{common.now_iso()}: purged {source_rel}.')
