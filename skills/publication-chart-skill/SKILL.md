@@ -236,6 +236,13 @@ After generation, check:
 
 The QA output must be concrete. Do not say “looks better” without naming why.
 
+For an optional offline check on the final exported files (`.svg`, `.png`, `.pdf`)
+and caption before delivery, run `scripts/figure_delivery_check.py check ...` and
+follow [Optional figure delivery check](references/figure-delivery-check.md). It
+flags clipped or overlapping SVG text, caption panel mismatches, placeholders,
+low PNG DPI, missing formats, and stale exports; it does not replace inspecting
+the rendered figure visually.
+
 ### 7. Revise
 
 If the result is weak, revise with specific changes such as:
@@ -313,6 +320,7 @@ Load these as needed:
 - `references/source-guides/pubtab-cli-api-flow.md` — CLI-to-API control flow and batch/sheet behavior from source
 - `references/source-guides/pubtab-backend-and-preview.md` — backend/theme split and real preview compile pipeline from source
 - `references/publication-qa-checklist.md` — figure/table QA checklist
+- `references/figure-delivery-check.md` — optional offline check for exported figure files and captions (`scripts/figure_delivery_check.py`)
 - `references/composite-assembly.md` — optional multi-panel and Figma branch
 
 For prompt-shaped examples, see `examples/`.
