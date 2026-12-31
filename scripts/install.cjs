@@ -13,6 +13,7 @@ const stateFile = ".opencode-scholar-install-state";
 const memory = "skills/ml-paper-writing/references/knowledge/paper-miner-writing-memory.md";
 const stopSummary = "plugins/stop-summary.ts";
 const pluginCommon = "plugins/lib/common.ts";
+const pluginHelpers = [pluginCommon, "plugins/lib/rm-command.ts"];
 const components = ["skills", "commands", "plugins", "scripts", "utils", "templates"];
 // Git blob IDs of replaced upstream V1 files; new installs record SHA-256 instead.
 const knownV1 = {
@@ -402,11 +403,11 @@ function uninstall() {
       warn(`Keeping changed or unverified file: ${rel}`);
       return;
     }
-    if (rel === pluginCommon) {
+    if (pluginHelpers.includes(rel)) {
       // OpenCode still discovers retained local plugins after uninstall.
       const plugins = fs.readdirSync(path.join(root, "plugins"), { withFileTypes: true });
       if (plugins.some((entry) => (entry.isFile() || entry.isSymbolicLink()) && /\.(?:ts|js)$/.test(entry.name))) {
-        info(`Keeping ${pluginCommon} for retained project plugins.`);
+        info(`Keeping ${rel} for retained project plugins.`);
         return;
       }
     }
@@ -414,9 +415,11 @@ function uninstall() {
   }
 
   for (const rel of paths) {
-    if (rel !== memory && rel !== pluginCommon) removeManagedFile(rel);
+    if (rel !== memory && !pluginHelpers.includes(rel)) removeManagedFile(rel);
   }
-  if (paths.has(pluginCommon)) removeManagedFile(pluginCommon);
+  for (const helper of pluginHelpers) {
+    if (paths.has(helper)) removeManagedFile(helper);
+  }
   remove(manifest);
   remove(stateFile);
   info(`Removed verified Scholar files from ${root}. User writing memory and backups were kept.`);
