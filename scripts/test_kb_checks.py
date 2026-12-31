@@ -67,6 +67,67 @@ class CanvasCheckTest(KBTestCase):
             {'file': 'Maps/sub/c.canvas', 'issue': 'missing-target: gone.md'},
         ])
 
+    def test_reports_folder_targets_as_not_a_file(self):
+        note = self.root / 'Knowledge/Trial.md'
+        note.write_text('# Trial', encoding='utf-8')
+        (self.root / 'Knowledge/Topic').mkdir()
+        project = self.root.relative_to(self.vault.resolve()).as_posix()
+        self.write_canvas('Maps/folders.canvas', {'nodes': [
+            {'type': 'file', 'file': f'{project}/Knowledge/Trial.md'},
+            {'type': 'file', 'file': f'{project}/Knowledge'},
+            {'type': 'file', 'file': f'{project}/Knowledge/Topic'},
+            {'type': 'file', 'file': f'{project}/Knowledge/Gone.md'},
+        ]})
+        result = self.run_cli('kb_canvas_check.py')
+        self.assertEqual(result['issue_count'], 3)
+        self.assertEqual(result['canvas_issues'], [
+            {'file': 'Maps/folders.canvas', 'issue': f'not-a-file: {project}/Knowledge'},
+            {'file': 'Maps/folders.canvas', 'issue': f'not-a-file: {project}/Knowledge/Topic'},
+            {'file': 'Maps/folders.canvas', 'issue': f'missing-target: {project}/Knowledge/Gone.md'},
+        ])
+        report = Path(self.run_cli('kb_lint.py')['lint_report']).read_text(encoding='utf-8')
+        self.assertIn('| Canvas issues | warn | 3 |', report)
+
+    def test_reports_absolute_file_targets_on_posix_and_windows_styles(self):
+        note = self.root / 'Knowledge/Trial.md'
+        note.write_text('# Trial', encoding='utf-8')
+        posix_abs = str(note.resolve())
+        win_abs_back = r'C:\vault\Research\repo\Knowledge\Trial.md'
+        win_abs_fwd = 'C:/vault/Research/repo/Knowledge/Trial.md'
+        self.write_canvas('Maps/absolute.canvas', {'nodes': [
+            {'type': 'file', 'file': posix_abs},
+            {'type': 'file', 'file': win_abs_back},
+            {'type': 'file', 'file': win_abs_fwd},
+        ]})
+        result = self.run_cli('kb_canvas_check.py')
+        self.assertEqual(result['issue_count'], 3)
+        self.assertEqual(result['canvas_issues'], [
+            {'file': 'Maps/absolute.canvas', 'issue': f'absolute-path: {posix_abs}'},
+            {'file': 'Maps/absolute.canvas', 'issue': f'absolute-path: {win_abs_back}'},
+            {'file': 'Maps/absolute.canvas', 'issue': f'absolute-path: {win_abs_fwd}'},
+        ])
+
+    def test_reports_outside_vault_targets_and_ignores_non_file_nodes(self):
+        note = self.root / 'Knowledge/Trial.md'
+        note.write_text('# Trial', encoding='utf-8')
+        (self.vault.parent / 'outside.md').write_text('# Outside', encoding='utf-8')
+        project = self.root.relative_to(self.vault.resolve()).as_posix()
+        nested_escape = f'{project}/../../../outside.md'
+        self.write_canvas('Maps/outside.canvas', {'nodes': [
+            {'type': 'file', 'file': f'{project}/Knowledge/Trial.md'},
+            {'type': 'file', 'file': '../outside.md'},
+            {'type': 'file', 'file': nested_escape},
+            {'type': 'text', 'text': '../outside.md'},
+            {'type': 'link', 'url': 'https://example.com'},
+            {'type': 'group', 'label': 'Cluster'},
+        ]})
+        result = self.run_cli('kb_canvas_check.py')
+        self.assertEqual(result['issue_count'], 2)
+        self.assertEqual(result['canvas_issues'], [
+            {'file': 'Maps/outside.canvas', 'issue': 'outside-vault: ../outside.md'},
+            {'file': 'Maps/outside.canvas', 'issue': f'outside-vault: {nested_escape}'},
+        ])
+
 
 class RegistryCheckTest(KBTestCase):
     def setUp(self):
