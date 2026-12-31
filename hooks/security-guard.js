@@ -67,11 +67,13 @@ const RM_BLOCK_RECURSIVE_TARGETS = [
 
 function inspectRmInvocations(command) {
   const invocations = [];
-  const rmPattern = /(?:^|[\s;&|(`"'/])rm\s+/g;
+  const source = command.replace(/\\\r?\n/g, ' ');
+  // Skip names that only end in rm (xterm, my-rm), but keep \rm, /bin/rm and $(rm.
+  const rmPattern = /(?<![\w.-])rm\s+/g;
   let match;
 
-  while ((match = rmPattern.exec(command)) !== null) {
-    const segment = command.slice(match.index + match[0].length).split(/&&|\|\||[;&|)\r\n`]/, 1)[0];
+  while ((match = rmPattern.exec(source)) !== null) {
+    const segment = source.slice(match.index + match[0].length).split(/[;|)\r\n`]|(?<!>)&/, 1)[0];
     const tokens = segment.trim().split(/\s+/);
     let recursive = false;
     let force = false;
@@ -81,6 +83,11 @@ function inspectRmInvocations(command) {
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i];
       if (!token) continue;
+      if (token.startsWith('#')) break;
+      if (/^\d*(>>?|<)$/.test(token)) {
+        i++;
+        continue;
+      }
       if (!afterDoubleDash && token === '--') {
         afterDoubleDash = true;
         continue;

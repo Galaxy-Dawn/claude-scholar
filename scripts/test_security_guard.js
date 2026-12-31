@@ -69,6 +69,11 @@ for (const command of [
   'rm -rf /tmp/a /home/alice',
   'rm -rf foo -- /',
   '/bin/rm -rf /',
+  '\\rm -rf /',
+  'sudo \\rm -rf /etc',
+  '$(rm -rf /)',
+  'rm -rf build \\\n  /etc/passwd',
+  'rm -rf / # clean up',
 ]) {
   test('blocks catastrophic rm command: ' + command, () => {
     const { hookSpecificOutput } = runGuard('Bash', { command }, 2);
@@ -91,6 +96,9 @@ for (const command of [
   'rm -r /home/alice',
   'rm -rf build && ls /',
   'rm -rf build; ls /etc',
+  '\\rm -rf build',
+  'rm -rf build # leaves / alone',
+  'rm -rf build > /etc/motd',
 ]) {
   test('requests confirmation for rm command: ' + command, () => {
     const { hookSpecificOutput } = runGuard('Bash', { command });
